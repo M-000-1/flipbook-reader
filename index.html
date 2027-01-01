@@ -1,21 +1,27 @@
 <!doctype html>
 <html lang="hi">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#11100e">
-<link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles.css">
-<title>FlipBook Reader</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101114"><meta name="description" content="Your personal offline-first digital bookshelf and PDF flipbook reader.">
+<link rel="manifest" href="manifest.json"><link rel="stylesheet" href="styles.css">
+<title>Flipbook Reader — Digital Library</title>
 </head>
 <body>
-<header class="top"><div class="logo">F</div><div><b>FLIPBOOK</b><small>READER</small></div></header>
-<main>
-<section class="hero"><p>YOUR PERSONAL DIGITAL LIBRARY</p><h1>Every page.<br><i>A new experience.</i></h1><p>अपनी PDF किताबों को खूबसूरत पन्नों की तरह पढ़ें।</p><label class="add" for="pdfInput">＋ Add a PDF book</label><input id="pdfInput" type="file" accept="application/pdf" multiple hidden></section>
-<section><h2>My Bookshelf</h2><div id="bookshelf">अपनी पहली PDF जोड़ने के लिए ऊपर टैप करें।</div></section>
-<section id="reader" hidden><button id="backBtn">← वापस</button><h2 id="readerTitle"></h2><div id="flipBook"></div></section>
+<header class="topbar"><a class="brand" href="./" aria-label="Flipbook Reader home"><span class="brand-mark">F</span><span><b>FLIPBOOK</b><small>READER STUDIO</small></span></a><div class="top-actions"><span id="networkState" class="network"><i></i><span>Checking…</span></span><button id="themeBtn" class="icon-btn" aria-label="Toggle theme" title="Toggle theme">☼</button></div></header>
+<main class="shell">
+<section class="hero"><div class="hero-copy"><span class="eyebrow">YOUR PERSONAL DIGITAL LIBRARY</span><h1>Every page.<br><em>A new experience.</em></h1><p>अपनी PDF किताबों को एक खूबसूरत डिजिटल लाइब्रेरी में पढ़ें — ऑनलाइन और ऑफलाइन।</p><div class="hero-actions"><label class="primary-btn" for="pdfInput">＋ Add PDF books</label><button id="demoInfo" class="secondary-btn">Explore features</button></div><input id="pdfInput" type="file" accept="application/pdf,.pdf" multiple hidden><p class="micro">Your PDFs stay on this device unless you choose to export them.</p></div><div class="hero-art" aria-hidden="true"><div class="book-glow"></div><div class="hero-book"><span>F</span><b>THE ART<br>OF READING</b><small>FLIPBOOK EDITION</small></div><div class="floating-chip">✦ YOUR LIBRARY</div></div></section>
+<section class="stats" aria-label="Library summary"><div><b id="bookCount">0</b><span>Books</span></div><div><b id="pageCount">0</b><span>Pages</span></div><div><b id="savedCount">0</b><span>Bookmarks</span></div><div><b id="readCount">0</b><span>Recently read</span></div></section>
+<section class="library-section" id="librarySection"><div class="section-heading"><div><span class="eyebrow">COLLECTION</span><h2>Your bookshelf</h2><p class="muted">A quiet place for everything you want to read.</p></div><label class="outline-btn" for="pdfInput">＋ Add book</label></div>
+<div class="library-tools"><label class="searchbox"><span>⌕</span><input id="librarySearch" type="search" placeholder="Search your books…" aria-label="Search books"></label><select id="categoryFilter" aria-label="Filter books"><option value="all">All books</option><option value="recent">Recently read</option><option value="favorites">Favorites</option></select><div class="view-toggle"><button id="gridView" class="active" aria-label="Grid view">▦</button><button id="listView" aria-label="List view">☷</button></div></div>
+<div id="bookshelf" class="bookshelf"><div class="empty-state"><span>✧</span><h3>Your library is waiting</h3><p>Add your first PDF and it will appear here.</p><label class="primary-btn" for="pdfInput">Choose a PDF</label></div></div></section>
+<section class="feature-strip" id="features"><div><span class="feature-icon">◈</span><b>Offline first</b><p>Read saved books without an internet connection.</p></div><div><span class="feature-icon">▤</span><b>Remember your place</b><p>Pick up where you left off, with bookmarks and notes.</p></div><div><span class="feature-icon">⌕</span><b>Find any page</b><p>Search text inside your PDF and jump to a result.</p></div></section>
+<footer><span>FLIPBOOK READER STUDIO</span><span>Made for readers · Your files stay yours</span></footer>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.min.js"></script>
-<script src="app.js"></script>
+<div id="readerModal" class="reader-modal" hidden><div class="reader-top"><button id="closeReader" class="icon-btn" aria-label="Close reader">←</button><div class="reader-heading"><b id="readerTitle">Book title</b><small id="readerMeta">PDF reader</small></div><button id="bookmarkBtn" class="icon-btn" title="Bookmark this page">☆</button><button id="noteBtn" class="icon-btn" title="Add a note">✎</button><button id="readerSearchBtn" class="icon-btn" title="Search in book">⌕</button></div>
+<div id="readerSearchPanel" class="reader-search" hidden><input id="pdfSearch" type="search" placeholder="Search words in this book…"><button id="runPdfSearch">Search</button><div id="searchResults"></div></div>
+<div class="reader-stage"><div id="flipBook" class="flipbook"></div><div id="readerLoading" class="reader-loading">Preparing your book…</div></div>
+<div class="reader-controls"><button id="prevPage" class="control-btn">← Previous</button><span id="pageIndicator">Page 1</span><button id="nextPage" class="control-btn">Next →</button><button id="fullscreenBtn" class="control-btn" title="Fullscreen">⛶</button></div></div>
+<div id="noteDialog" class="dialog-backdrop" hidden><form id="noteForm" class="dialog"><button type="button" id="closeNote" class="dialog-close">×</button><span class="eyebrow">READING NOTES</span><h3>Add a note</h3><p id="notePageLabel" class="muted"></p><textarea id="noteText" rows="4" placeholder="Write a thought about this page…"></textarea><button class="primary-btn" type="submit">Save note</button></form></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script><script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.min.js"></script><script src="app.js"></script>
 </body></html>

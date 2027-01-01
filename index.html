@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#11100e">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="styles.css">
+<title>FlipBook Reader</title>
+</head>
+<body>
+<header class="top"><div class="logo">F</div><div><b>FLIPBOOK</b><small>READER</small></div></header>
+<main>
+<section class="hero"><p>YOUR PERSONAL DIGITAL LIBRARY</p><h1>Every page.<br><i>A new experience.</i></h1><p>अपनी PDF किताबों को खूबसूरत पन्नों की तरह पढ़ें।</p><label class="add" for="pdfInput">＋ Add a PDF book</label><input id="pdfInput" type="file" accept="application/pdf" multiple hidden></section>
+<section><h2>My Bookshelf</h2><div id="bookshelf">अपनी पहली PDF जोड़ने के लिए ऊपर टैप करें।</div></section>
+<section id="reader" hidden><button id="backBtn">← वापस</button><h2 id="readerTitle"></h2><div id="flipBook"></div></section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.min.js"></script>
+<script src="app.js"></script>
+</body></html>

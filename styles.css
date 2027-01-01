@@ -98,3 +98,10 @@
  .reader-heading{flex:0 0 min(34vw,180px)}
 }
 @media(max-width:370px){.feature-grid{grid-template-columns:1fr}.feature-card p{min-height:0}}
+
+/* Accessible single-page fallback when the page-turn CDN is unavailable */
+.flipbook.reader-fallback{display:block!important;position:relative;width:min(88vw,440px);height:min(68vh,620px);overflow:auto;background:#f3ead7;box-shadow:0 8px 30px #0008}
+.flipbook.reader-fallback .page{display:none!important;width:100%!important;height:100%!important;min-height:100%;box-shadow:none}
+.flipbook.reader-fallback .page.fallback-active{display:block!important}
+.flipbook.reader-fallback .page canvas{width:100%!important;height:100%!important;object-fit:contain}
+@media(max-width:700px){.flipbook.reader-fallback{width:min(90vw,440px);height:min(68vh,620px)}}

@@ -172,7 +172,8 @@ $('pdfInput').onchange=async e=>{
 };
 $('demoInfo').onclick=()=>$('features').scrollIntoView({behavior:'smooth'});
 function pageSize(){const stage=$('.reader-stage'),mobile=innerWidth<700;const maxW=Math.max(220,Math.min(mobile?stage.clientWidth*.78:440,440)),maxH=Math.max(260,stage.clientHeight-25);return {width:Math.min(maxW,maxH*.72),height:Math.min(maxH,maxW*1.38)}}
-let pageCanvases=[],renderedPages=new Set(),pageRenderTasks=new Map();\nlet fallbackReader=false,fallbackPage=1;\nfunction setFallbackPage(page){\n  if(!pdfDoc||!fallbackReader)return;\n  fallbackPage=Math.max(1,Math.min(pdfDoc.numPages,Number(page)||1));\n  pageCanvases.forEach((canvas,index)=>canvas.parentElement.classList.toggle('fallback-active',index+1===fallbackPage));\n  updateReaderControls(fallbackPage);\n  setBookMeta(currentBook.id,{lastPage:fallbackPage,lastRead:Date.now()});\n  updateBookmarkButton();\n  warmPageWindow(fallbackPage);\n}
+let pageCanvases=[],renderedPages=new Set(),pageRenderTasks=new Map();
+let fallbackReader=false,fallbackPage=1;\nfunction setFallbackPage(page){\n  if(!pdfDoc||!fallbackReader)return;\n  fallbackPage=Math.max(1,Math.min(pdfDoc.numPages,Number(page)||1));\n  pageCanvases.forEach((canvas,index)=>canvas.parentElement.classList.toggle('fallback-active',index+1===fallbackPage));\n  updateReaderControls(fallbackPage);\n  setBookMeta(currentBook.id,{lastPage:fallbackPage,lastRead:Date.now()});\n  updateBookmarkButton();\n  warmPageWindow(fallbackPage);\n}
 async function renderPageNumber(number){
   if(!pdfDoc||number<1||number>pdfDoc.numPages||renderedPages.has(number))return;
   if(pageRenderTasks.has(number))return pageRenderTasks.get(number);

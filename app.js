@@ -235,7 +235,8 @@ async function renderPageNumber(number){
     canvas.width=Math.max(1,Math.ceil(viewport.width));
     canvas.height=Math.max(1,Math.ceil(viewport.height));
     canvas.style.width='100%';canvas.style.height='100%';
-    const context=canvas.getContext('2d',{alpha:false});
+    const context=canvas.getContext('2d',{alpha:false})||canvas.getContext('2d');
+    if(!context)throw new Error('This browser could not create a 2D page canvas. Close other tabs and try again.');
     await page.render({canvasContext:context,viewport}).promise;
     renderedPages.add(number);
     page.cleanup();
@@ -390,6 +391,8 @@ async function openBook(id){
     $('readerLoading').classList.add('error');
     $('readerLoading').textContent='PDF नहीं खुल पाई: '+(err?.message||String(err))+' — ऊपर ← दबाकर वापस जाएँ।';
     $('readerMeta').textContent='Open failed · Your saved PDF has not been deleted';
+    const detail=err?.stack?String(err.stack).split('\n').slice(1,3).join(' ').trim():'';
+    if(detail)$('readerLoading').textContent+=' [Details: '+detail+']';
     console.error('Unable to open saved PDF:',err);
   }finally{
     openingBook=false;

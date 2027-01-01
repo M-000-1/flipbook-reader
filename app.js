@@ -172,7 +172,7 @@ $('pdfInput').onchange=async e=>{
 };
 $('demoInfo').onclick=()=>$('features').scrollIntoView({behavior:'smooth'});
 function pageSize(){const stage=$('.reader-stage'),mobile=innerWidth<700;const maxW=Math.max(220,Math.min(mobile?stage.clientWidth*.78:440,440)),maxH=Math.max(260,stage.clientHeight-25);return {width:Math.min(maxW,maxH*.72),height:Math.min(maxH,maxW*1.38)}}
-let pageCanvases=[],renderedPages=new Set(),pageRenderTasks=new Map();
+let pageCanvases=[],renderedPages=new Set(),pageRenderTasks=new Map();\nlet fallbackReader=false,fallbackPage=1;\nfunction setFallbackPage(page){\n  if(!pdfDoc||!fallbackReader)return;\n  fallbackPage=Math.max(1,Math.min(pdfDoc.numPages,Number(page)||1));\n  pageCanvases.forEach((canvas,index)=>canvas.parentElement.classList.toggle('fallback-active',index+1===fallbackPage));\n  updateReaderControls(fallbackPage);\n  setBookMeta(currentBook.id,{lastPage:fallbackPage,lastRead:Date.now()});\n  updateBookmarkButton();\n  warmPageWindow(fallbackPage);\n}
 async function renderPageNumber(number){
   if(!pdfDoc||number<1||number>pdfDoc.numPages||renderedPages.has(number))return;
   if(pageRenderTasks.has(number))return pageRenderTasks.get(number);
@@ -278,33 +278,46 @@ async function openBook(id){
       wrap.className='page';canvas.setAttribute('aria-label','PDF page '+n);
       wrap.appendChild(canvas);$('flipBook').appendChild(wrap);pageCanvases.push(canvas);
     }
+    const last=Math.max(1,Math.min(pdfDoc.numPages,getBookMeta(id).lastPage||1));
+    fallbackReader=false;fallbackPage=last;
+    let pageFlipReady=false;
     if(window.St&&St.PageFlip){
-      flip=new St.PageFlip($('flipBook'),{width:size.width,height:size.height,size:'fixed',minWidth:220,maxWidth:500,minHeight:280,maxHeight:750,showCover:true,usePortrait:true,flippingTime:600,drawShadow:true,autoSize:true,mobileScrollSupport:true});
-      flip.loadFromHTML(document.querySelectorAll('#flipBook .page'));
-      flip.on('flip',e=>{
-        playPageFlipSound();
-        const p=e.data+1;
-        updateReaderControls(p);
-        setBookMeta(currentBook.id,{lastPage:p,lastRead:Date.now()});
-        updateBookmarkButton();
-        warmPageWindow(p);
-      });
-      const last=getBookMeta(id).lastPage||1;
-      if(last>1)flip.turnToPage(Math.min(last-1,pdfDoc.numPages-1));
-      updateReaderControls(last);
-      await warmPageWindow(last);
-      $('readerLoading').hidden=true;
-    }else{
-      $('readerLoading').textContent='Page-turn library could not load. Check your connection and refresh.';
-      throw Error('Page-turn library could not load. Check your connection and refresh.');
+      try{
+        flip=new St.PageFlip($('flipBook'),{width:size.width,height:size.height,size:'fixed',minWidth:220,maxWidth:500,minHeight:280,maxHeight:750,showCover:true,usePortrait:true,flippingTime:600,drawShadow:true,autoSize:true,mobileScrollSupport:true});
+        flip.loadFromHTML(document.querySelectorAll('#flipBook .page'));
+        flip.on('flip',e=>{
+          playPageFlipSound();
+          const p=e.data+1;
+          updateReaderControls(p);
+          setBookMeta(currentBook.id,{lastPage:p,lastRead:Date.now()});
+          updateBookmarkButton();
+          warmPageWindow(p);
+        });
+        if(last>1)flip.turnToPage(last-1);
+        pageFlipReady=true;
+      }catch(error){
+        console.warn('Page flip library failed; using simple reader:',error);
+        try{flip?.destroy()}catch{}flip=null;
+      }
     }
+    if(!pageFlipReady){
+      fallbackReader=true;
+      $('flipBook').classList.add('reader-fallback');
+      setFallbackPage(last);
+    }else{
+      $('flipBook').classList.remove('reader-fallback');
+    }
+    updateReaderControls(last);
+    await warmPageWindow(last);
+    if(fallbackReader)setFallbackPage(last);
+    $('readerLoading').hidden=true;
     setBookMeta(id,{lastRead:Date.now(),lastPage:getBookMeta(id).lastPage||1});
     if(!$('historyPanel').hidden)renderHistory();
     updateBookmarkButton();searchIndex=[];
   }catch(err){
     $('readerModal').hidden=true;document.body.style.overflow='';
     if(flip){flip.destroy();flip=null}
-    pdfDoc=null;pageCanvases=[];renderedPages.clear();pageRenderTasks.clear();
+    pdfDoc=null;fallbackReader=false;$('flipBook').classList.remove('reader-fallback');pageCanvases=[];renderedPages.clear();pageRenderTasks.clear();
     notify('Unable to open PDF: '+err.message);
   }
 }
@@ -393,10 +406,10 @@ $('makeQuiz').onclick=async()=>{
   }catch(error){out.textContent=error.message}
   finally{btn.disabled=false}
 };
-function currentPage(){return flip?flip.getCurrentPageIndex()+1:1}
+function currentPage(){return flip?flip.getCurrentPageIndex()+1:(fallbackReader?fallbackPage:1)}
 function updateBookmarkButton(){if(!currentBook)return;const list=getBookMeta(currentBook.id).bookmarks||[];$('bookmarkBtn').textContent=list.includes(currentPage())?'★':'☆'}
 $('closeReader').onclick=()=>{saveReadingTimer();if(readingTimerHandle){clearInterval(readingTimerHandle);readingTimerHandle=null}if(flip){flip.destroy();flip=null}$('readerModal').hidden=true;$('readingGoalPanel').hidden=true;$('readingGoalPopup').hidden=true;document.body.style.overflow='';pdfDoc=null;currentBook=null;renderShelf()};
-$('prevPage').onclick=()=>{if(flip&&currentPage()>1)flip.flipPrev()};$('nextPage').onclick=()=>{if(flip&&pdfDoc&&currentPage()<pdfDoc.numPages)flip.flipNext()};
+$('prevPage').onclick=()=>{if(flip&&currentPage()>1)flip.flipPrev();else if(fallbackReader&&fallbackPage>1)setFallbackPage(fallbackPage-1)};$('nextPage').onclick=()=>{if(flip&&pdfDoc&&currentPage()<pdfDoc.numPages)flip.flipNext();else if(fallbackReader&&pdfDoc&&fallbackPage<pdfDoc.numPages)setFallbackPage(fallbackPage+1)};
 $('fullscreenBtn').onclick=()=>{const el=$('readerModal');if(!document.fullscreenElement)el.requestFullscreen?.();else document.exitFullscreen?.()};
 $('bookmarkBtn').onclick=()=>{if(!currentBook)return;const page=currentPage(),list=getBookMeta(currentBook.id).bookmarks||[],next=list.includes(page)?list.filter(x=>x!==page):[...list,page].sort((a,b)=>a-b);setBookMeta(currentBook.id,{bookmarks:next});updateBookmarkButton();renderShelf();notify(next.includes(page)?'Page bookmarked':'Bookmark removed')};
 function renderNotesList(){

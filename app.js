@@ -8,7 +8,8 @@ if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudfl
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE,{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
-function getAll(){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function getShelfBooks(){return new Promise((resolve,reject)=>{const out=[],r=db.transaction(STORE).objectStore(STORE).openCursor();r.onsuccess=()=>{const cur=r.result;if(cur){const b=cur.value;out.push({id:b.id,name:b.name,pages:b.pages,added:b.added});cur.continue()}else resolve(out)};r.onerror=()=>reject(r.error)})}
+function getBook(id){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function putBook(book){return new Promise((resolve,reject)=>{const r=db.transaction(STORE,'readwrite').objectStore(STORE).put(book);r.onsuccess=resolve;r.onerror=()=>reject(r.error)})}
 function deleteBook(id){return new Promise((resolve,reject)=>{const r=db.transaction(STORE,'readwrite').objectStore(STORE).delete(id);r.onsuccess=resolve;r.onerror=()=>reject(r.error)})}
 function exportBook(book){
@@ -52,7 +53,25 @@ $('themeBtn').onclick=()=>applyTheme(document.documentElement.dataset.theme==='d
 if('serviceWorker'in navigator&&location.protocol!=='file:')addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 function getBookMeta(id){return meta.books?.[id]||{}}
 function setBookMeta(id,patch){meta.books=meta.books||{};meta.books[id]={...getBookMeta(id),...patch};saveMeta(meta)}
-async function renderShelf(){const books=await getAll(),query=$('librarySearch').value.trim().toLowerCase(),filter=$('categoryFilter').value;let shown=books.filter(b=>b.name.toLowerCase().includes(query));if(filter==='recent')shown=shown.filter(b=>getBookMeta(b.id).lastRead).sort((a,b)=>(getBookMeta(b.id).lastRead||0)-(getBookMeta(a.id).lastRead||0));if(filter==='favorites')shown=shown.filter(b=>getBookMeta(b.id).favorite);if(filter==='all')shown.sort((a,b)=>b.added-a.added);$('bookCount').textContent=books.length;$('pageCount').textContent=books.reduce((n,b)=>n+(b.pages||0),0);$('savedCount').textContent=Object.values(meta.books||{}).reduce((n,v)=>n+(v.bookmarks||[]).length,0);$('readCount').textContent=books.filter(b=>getBookMeta(b.id).lastRead).length;const shelf=$('bookshelf');shelf.innerHTML='';if(!shown.length){shelf.innerHTML='<div class="empty-state"><span>✧</span><h3>'+(books.length?'No books found':'Your library is waiting')+'</h3><p>'+(books.length?'Try another search or filter.':'Add your first PDF and it will appear here.')+'</p>'+(books.length?'':'<label class="primary-btn" for="pdfInput">Choose a PDF</label>')+'</div>';return}shown.forEach(b=>{const bm=getBookMeta(b.id),card=document.createElement('article');card.className='book-card';card.innerHTML='<div class="book-cover"><small>FLIPBOOK READER</small><strong>'+esc(b.name.replace(/\.pdf$/i,''))+'</strong><small>✦ DIGITAL EDITION</small></div><div class="book-info"><b>'+esc(b.name)+'</b><small>'+b.pages+' pages'+(bm.lastRead?' · Continue at page '+(bm.lastPage||1):' · Not read yet')+'</small><div class="book-menu"><button class="tiny-btn open-book">Read</button><button class="tiny-btn export-book">Export PDF</button><button class="tiny-btn fav-book">'+(bm.favorite?'★ Saved':'☆ Favorite')+'</button><button class="tiny-btn remove-book">Delete</button></div></div>';card.querySelector('.book-cover').onclick=()=>openBook(b.id);card.querySelector('.open-book').onclick=()=>openBook(b.id);card.querySelector('.fav-book').onclick=()=>{setBookMeta(b.id,{favorite:!bm.favorite});renderShelf()};card.querySelector('.export-book').onclick=()=>exportBook(b);card.querySelector('.remove-book').onclick=async()=>{if(confirm('Delete this PDF from this device?')){await deleteBook(b.id);delete meta.books?.[b.id];saveMeta(meta);renderShelf();notify('Book removed from this device')}};shelf.appendChild(card)})}
+async function renderShelf(){const books=await getShelfBooks(),query=$('librarySearch').value.trim().toLowerCase(),filter=$('categoryFilter').value;let shown=books.filter(b=>b.name.toLowerCase().includes(query));if(filter==='recent')shown=shown.filter(b=>getBookMeta(b.id).lastRead).sort((a,b)=>(getBookMeta(b.id).lastRead||0)-(getBookMeta(a.id).lastRead||0));if(filter==='favorites')shown=shown.filter(b=>getBookMeta(b.id).favorite);if(filter==='all')shown.sort((a,b)=>b.added-a.added);$('bookCount').textContent=books.length;$('pageCount').textContent=books.reduce((n,b)=>n+(b.pages||0),0);$('savedCount').textContent=Object.values(meta.books||{}).reduce((n,v)=>n+(v.bookmarks||[]).length,0);$('readCount').textContent=books.filter(b=>getBookMeta(b.id).lastRead).length;const shelf=$('bookshelf');shelf.innerHTML='';if(!$('historyPanel').hidden)renderHistory(books);if(!shown.length){shelf.innerHTML='<div class="empty-state"><span>✧</span><h3>'+(books.length?'No books found':'Your library is waiting')+'</h3><p>'+(books.length?'Try another search or filter.':'Add your first PDF and it will appear here.')+'</p>'+(books.length?'':'<label class="primary-btn" for="pdfInput">Choose a PDF</label>')+'</div>';return}shown.forEach(b=>{const bm=getBookMeta(b.id),card=document.createElement('article');card.className='book-card';card.innerHTML='<div class="book-cover"><small>FLIPBOOK READER</small><strong>'+esc(b.name.replace(/\.pdf$/i,''))+'</strong><small>✦ DIGITAL EDITION</small></div><div class="book-info"><b>'+esc(b.name)+'</b><small>'+b.pages+' pages'+(bm.lastRead?' · Continue at page '+(bm.lastPage||1):' · Not read yet')+'</small><div class="book-menu"><button class="tiny-btn open-book">Read</button><button class="tiny-btn export-book">Export PDF</button><button class="tiny-btn fav-book">'+(bm.favorite?'★ Saved':'☆ Favorite')+'</button><button class="tiny-btn remove-book">Delete</button></div></div>';card.querySelector('.book-cover').onclick=()=>openBook(b.id);card.querySelector('.open-book').onclick=()=>openBook(b.id);card.querySelector('.fav-book').onclick=()=>{setBookMeta(b.id,{favorite:!bm.favorite});renderShelf()};card.querySelector('.export-book').onclick=()=>exportBook(b);card.querySelector('.remove-book').onclick=async()=>{if(confirm('Delete this PDF from this device?')){await deleteBook(b.id);delete meta.books?.[b.id];saveMeta(meta);renderShelf();notify('Book removed from this device')}};shelf.appendChild(card)})}
+async function renderHistory(knownBooks){
+  const books=knownBooks||await getShelfBooks(),out=$('historyResults');
+  out.innerHTML='';
+  const recent=books.map(book=>({book,meta:getBookMeta(book.id)})).filter(x=>x.meta.lastRead).sort((a,b)=>b.meta.lastRead-a.meta.lastRead).slice(0,12);
+  if(!recent.length){out.textContent='Your reading history will appear here after you open a book.';return}
+  recent.forEach(({book,meta:bm})=>{
+    const item=document.createElement('div');item.className='history-item';
+    const info=document.createElement('span');info.textContent=book.name+' · Page '+(bm.lastPage||1)+' of '+book.pages+' · '+new Date(bm.lastRead).toLocaleString();
+    const btn=document.createElement('button');btn.className='tiny-btn';btn.type='button';btn.textContent='Continue';
+    btn.onclick=()=>openBook(book.id);
+    item.append(info,btn);out.appendChild(item);
+  });
+}
+$('historyBtn').onclick=async()=>{
+  $('historyPanel').hidden=!$('historyPanel').hidden;
+  if(!$('historyPanel').hidden){await renderHistory();$('historyBtn').textContent='Hide history'}else $('historyBtn').textContent='Reading history';
+};
+
 $('librarySearch').addEventListener('input',renderShelf);$('categoryFilter').onchange=renderShelf;
 $('gridView').onclick=()=>{ $('bookshelf').classList.remove('list-view');$('gridView').classList.add('active');$('listView').classList.remove('active')};
 $('listView').onclick=()=>{ $('bookshelf').classList.add('list-view');$('listView').classList.add('active');$('gridView').classList.remove('active')};
@@ -93,7 +112,7 @@ async function warmPageWindow(center){
   }
 }
 async function openBook(id){
-  const books=await getAll();currentBook=books.find(b=>b.id===id);if(!currentBook)return;
+  currentBook=await getBook(id);if(!currentBook)return;
   try{
     if(!window.pdfjsLib)throw Error('PDF reader library did not load. Connect to internet once and refresh.');
     pdfDoc=await pdfjsLib.getDocument({data:currentBook.data.slice(0)}).promise;
@@ -131,6 +150,7 @@ async function openBook(id){
       throw Error('Page-turn library could not load. Check your connection and refresh.');
     }
     setBookMeta(id,{lastRead:Date.now(),lastPage:getBookMeta(id).lastPage||1});
+    if(!$('historyPanel').hidden)renderHistory();
     updateBookmarkButton();searchIndex=[];
   }catch(err){
     $('readerModal').hidden=true;document.body.style.overflow='';

@@ -88,6 +88,37 @@ $('historyBtn').onclick=async()=>{
   if(!$('historyPanel').hidden){$('storagePanel').hidden=true;$('storageBtn').textContent='Device storage';await renderHistory();$('historyBtn').textContent='Hide history'}else $('historyBtn').textContent='Reading history';
 };
 
+function exportReadingBackup(){
+  try{
+    const payload={format:'flipbook-reader-reading-data',version:1,exportedAt:new Date().toISOString(),books:meta.books||{}};
+    const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=url;link.download='flipbook-reading-backup-'+new Date().toISOString().slice(0,10)+'.json';
+    document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+    notify('Reading data backup downloaded');
+  }catch(error){notify('Backup failed: '+error.message)}
+}
+async function restoreReadingBackup(file){
+  try{
+    if(!file||file.size>5*1024*1024)throw new Error('Choose a JSON backup smaller than 5 MB.');
+    const payload=JSON.parse(await file.text());
+    if(payload?.format!=='flipbook-reader-reading-data'||payload?.version!==1||!payload.books||typeof payload.books!=='object'||Array.isArray(payload.books))throw new Error('This is not a supported Flipbook Reader backup.');
+    const restored={};
+    for(const [id,value] of Object.entries(payload.books)){
+      if(!id||!value||typeof value!=='object'||Array.isArray(value))continue;
+      restored[id]=value;
+    }
+    if(!Object.keys(restored).length)throw new Error('No reading data was found in this backup.');
+    if(!confirm('Restore '+Object.keys(restored).length+' book record(s)? Existing reading data with matching IDs will be replaced.'))return;
+    meta.books={...(meta.books||{}),...restored};
+    if(!saveMeta(meta))throw new Error('Device storage could not save the restored data.');
+    await renderShelf();
+    notify('Reading data restored. PDF files are not included.');
+  }catch(error){notify('Restore failed: '+error.message)}
+}
+$('backupBtn').onclick=exportReadingBackup;
+$('restoreBtn').onclick=()=>$('restoreInput').click();
+$('restoreInput').onchange=async e=>{const file=e.target.files?.[0];await restoreReadingBackup(file);e.target.value=''};
 $('librarySearch').addEventListener('input',renderShelf);$('categoryFilter').onchange=renderShelf;
 $('gridView').onclick=()=>{ $('bookshelf').classList.remove('list-view');$('gridView').classList.add('active');$('listView').classList.remove('active')};
 $('listView').onclick=()=>{ $('bookshelf').classList.add('list-view');$('listView').classList.add('active');$('gridView').classList.remove('active')};

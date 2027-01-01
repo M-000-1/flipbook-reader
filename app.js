@@ -93,7 +93,7 @@ async function ensureBookCover(id,card){
     if(card?.isConnected){const el=card.querySelector('.book-cover');if(el)el.innerHTML='<img class="book-cover-image" alt="Book cover" src="'+cover+'">';}
   }catch(error){console.warn('Could not save PDF cover:',error)}finally{coverJobs.delete(id)}
 }
-async function renderShelf(){const books=await getShelfBooks(),query=$('librarySearch').value.trim().toLowerCase(),filter=$('categoryFilter').value;let shown=books.filter(b=>b.name.toLowerCase().includes(query));if(filter==='recent')shown=shown.filter(b=>getBookMeta(b.id).lastRead).sort((a,b)=>(getBookMeta(b.id).lastRead||0)-(getBookMeta(a.id).lastRead||0));if(filter==='favorites')shown=shown.filter(b=>getBookMeta(b.id).favorite);if(filter==='all')shown.sort((a,b)=>b.added-a.added);$('bookCount').textContent=books.length;$('pageCount').textContent=books.reduce((n,b)=>n+(b.pages||0),0);$('savedCount').textContent=Object.values(meta.books||{}).reduce((n,v)=>n+(v.bookmarks||[]).length,0);$('readCount').textContent=books.filter(b=>getBookMeta(b.id).lastRead).length;const shelf=$('bookshelf');shelf.innerHTML='';if(!$('historyPanel').hidden)renderHistory(books);if(!shown.length){shelf.innerHTML='<div class="empty-state"><span>✧</span><h3>'+(books.length?'No books found':'Your library is waiting')+'</h3><p>'+(books.length?'Try another search or filter.':'Add your first PDF and it will appear here.')+'</p>'+(books.length?'':'<label class="primary-btn" for="pdfInput">Choose a PDF</label>')+'</div>';return}shown.forEach(b=>{const bm=getBookMeta(b.id),card=document.createElement('article');card.className='book-card';card.innerHTML='<div class="book-cover">'+(b.cover?'<img class="book-cover-image" alt="Book cover" src="'+b.cover+'">':'<div class="book-cover-placeholder"><small>FLIPBOOK READER</small><strong>'+esc(b.name.replace(/\.pdf$/i,''))+'</strong><small>✦ DIGITAL EDITION</small></div>')+'</div><div class="book-info"><b>'+esc(b.name)+'</b><small>'+b.pages+' pages'+(bm.lastRead?' · Continue at page '+(bm.lastPage||1):' · Not read yet')+'</small><div class="book-menu"><button class="tiny-btn open-book">Read</button><button class="tiny-btn export-book">Export PDF</button><button class="tiny-btn fav-book">'+(bm.favorite?'★ Saved':'☆ Favorite')+'</button><button class="tiny-btn remove-book">Delete</button></div></div>';card.querySelector('.book-cover').onclick=()=>openBook(b.id);card.querySelector('.open-book').onclick=()=>openBook(b.id);card.querySelector('.fav-book').onclick=()=>{setBookMeta(b.id,{favorite:!bm.favorite});renderShelf()};card.querySelector('.export-book').onclick=()=>exportBook(b);card.querySelector('.remove-book').onclick=async()=>{if(confirm('Delete this PDF from this device?')){try{await deleteBook(b.id);delete meta.books?.[b.id];saveMeta(meta);await renderShelf();notify('Book removed from this device')}catch(error){notify('Could not delete book: '+error.message)}}};shelf.appendChild(card);if(!b.cover)ensureBookCover(b.id,card)})}
+async function renderShelf(){const books=await getShelfBooks(),query=$('librarySearch').value.trim().toLowerCase(),filter=$('categoryFilter').value;let shown=books.filter(b=>b.name.toLowerCase().includes(query));if(filter==='recent')shown=shown.filter(b=>getBookMeta(b.id).lastRead).sort((a,b)=>(getBookMeta(b.id).lastRead||0)-(getBookMeta(a.id).lastRead||0));if(filter==='favorites')shown=shown.filter(b=>getBookMeta(b.id).favorite);if(filter==='all')shown.sort((a,b)=>b.added-a.added);$('bookCount').textContent=books.length;$('pageCount').textContent=books.reduce((n,b)=>n+(b.pages||0),0);$('savedCount').textContent=Object.values(meta.books||{}).reduce((n,v)=>n+(v.bookmarks||[]).length,0);$('readCount').textContent=books.filter(b=>getBookMeta(b.id).lastRead).length;const shelf=$('bookshelf');shelf.innerHTML='';if(!$('historyPanel').hidden)renderHistory(books);if(!shown.length){shelf.innerHTML='<div class="empty-state"><span>✧</span><h3>'+(books.length?'No books found':'Your library is waiting')+'</h3><p>'+(books.length?'Try another search or filter.':'Add your first PDF and it will appear here.')+'</p>'+(books.length?'':'<label class="primary-btn" for="pdfInput">Choose a PDF</label>')+'</div>';return}shown.forEach(b=>{const bm=getBookMeta(b.id),card=document.createElement('article');card.className='book-card';card.innerHTML='<div class="book-cover">'+(b.cover?'<img class="book-cover-image" alt="Book cover" src="'+b.cover+'">':'<div class="book-cover-placeholder"><small>FLIPBOOK READER</small><strong>'+esc(b.name.replace(/\.pdf$/i,''))+'</strong><small>✦ DIGITAL EDITION</small></div>')+'</div><div class="book-info"><b>'+esc(b.name)+'</b><small>'+b.pages+' pages'+(bm.lastRead?' · Continue at page '+(bm.lastPage||1):' · Not read yet')+'</small><div class="book-menu"><button class="tiny-btn open-book">Read</button><button class="tiny-btn export-book">Export PDF</button><button class="tiny-btn fav-book">'+(bm.favorite?'★ Saved':'☆ Favorite')+'</button><button class="tiny-btn remove-book">Delete</button></div></div>';card.addEventListener('click',event=>{if(event.target.closest('button,a,input,label'))return;openBook(b.id)});card.querySelector('.open-book').onclick=event=>{event.stopPropagation();openBook(b.id)};card.querySelector('.fav-book').onclick=()=>{setBookMeta(b.id,{favorite:!bm.favorite});renderShelf()};card.querySelector('.export-book').onclick=()=>exportBook(b);card.querySelector('.remove-book').onclick=async()=>{if(confirm('Delete this PDF from this device?')){try{await deleteBook(b.id);delete meta.books?.[b.id];saveMeta(meta);await renderShelf();notify('Book removed from this device')}catch(error){notify('Could not delete book: '+error.message)}}};shelf.appendChild(card);if(!b.cover)ensureBookCover(b.id,card)})}
 async function renderHistory(knownBooks){
   const books=knownBooks||await getShelfBooks(),out=$('historyResults');
   out.innerHTML='';
@@ -312,20 +312,30 @@ async function warmPageWindow(center){
     }
   }
 }
+let openingBook=false;
 async function openBook(id){
+  if(openingBook)return;
+  openingBook=true;
   helperTextCache='';
+  $('readerTitle').textContent='Opening book…';
+  $('readerMeta').textContent='Loading saved PDF from this device';
+  $('readerModal').hidden=false;
+  $('readerLoading').hidden=false;
+  $('readerLoading').classList.remove('error');
+  $('readerLoading').textContent='Opening your book…';
+  $('flipBook').innerHTML='';
+  $('readerSearchPanel').hidden=true;
+  document.body.style.overflow='hidden';
   try{
     currentBook=await getBook(id);
     if(!currentBook)throw new Error('This book is no longer saved on this device. Refresh your bookshelf.');
-    if(!currentBook.data)throw new Error('The saved PDF file data is missing. Please add this PDF again.');
-    if(!window.pdfjsLib)throw Error('PDF reader library did not load. Connect to internet once and refresh.');
-    pdfDoc=await loadPdfDocument(currentBook.data);
     $('readerTitle').textContent=currentBook.name;
+    if(!currentBook.data)throw new Error('The saved PDF file data is missing. Please add this PDF again.');
+    if(!window.pdfjsLib)throw new Error('PDF reader library did not load. Connect to internet once and refresh.');
+    $('readerLoading').textContent='Loading PDF pages…';
+    pdfDoc=await loadPdfDocument(currentBook.data);
     $('readerMeta').textContent=pdfDoc.numPages+' pages · Stored on this device';
-    $('readerModal').hidden=false;$('readerLoading').hidden=false;loadReadingTimer();startReadingTimer();
-    $('readerLoading').textContent='Preparing your book…';
-    $('flipBook').innerHTML='';$('readerSearchPanel').hidden=true;
-    document.body.style.overflow='hidden';
+    loadReadingTimer();startReadingTimer();
     if(flip){flip.destroy();flip=null}
     pageCanvases=[];renderedPages.clear();pageRenderTasks.clear();
     const size=pageSize();
@@ -364,18 +374,25 @@ async function openBook(id){
       $('flipBook').classList.remove('reader-fallback');
     }
     updateReaderControls(last);
+    $('readerLoading').textContent='Preparing page '+last+'…';
     await warmPageWindow(last);
     if(fallbackReader)setFallbackPage(last);
     $('readerLoading').hidden=true;
+    $('readerLoading').classList.remove('error');
     setBookMeta(id,{lastRead:Date.now(),lastPage:getBookMeta(id).lastPage||1});
     if(!$('historyPanel').hidden)renderHistory();
     updateBookmarkButton();searchIndex=[];
   }catch(err){
-    $('readerModal').hidden=true;document.body.style.overflow='';
     if(flip){try{flip.destroy()}catch{}flip=null}
     if(pdfDoc){try{await pdfDoc.destroy()}catch{}}
     pdfDoc=null;fallbackReader=false;$('flipBook').classList.remove('reader-fallback');pageCanvases=[];renderedPages.clear();pageRenderTasks.clear();
-    notify('Unable to open PDF: '+(err?.message||String(err)));
+    $('readerLoading').hidden=false;
+    $('readerLoading').classList.add('error');
+    $('readerLoading').textContent='PDF नहीं खुल पाई: '+(err?.message||String(err))+' — ऊपर ← दबाकर वापस जाएँ।';
+    $('readerMeta').textContent='Open failed · Your saved PDF has not been deleted';
+    console.error('Unable to open saved PDF:',err);
+  }finally{
+    openingBook=false;
   }
 }
 let helperTextCache='';

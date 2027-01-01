@@ -68,9 +68,24 @@ async function renderHistory(knownBooks){
     item.append(info,btn);out.appendChild(item);
   });
 }
+async function renderStorageInfo(){
+  const out=$('storageResults');
+  try{
+    if(!navigator.storage?.estimate){out.textContent='Storage estimates are not supported by this browser.';return}
+    const info=await navigator.storage.estimate(),used=info.usage||0,quota=info.quota||0;
+    const mb=n=>(n/1024/1024).toFixed(1)+' MB';
+    const pct=quota?Math.min(100,used/quota*100):0;
+    out.innerHTML='<div class="storage-summary"><span>Used: <b>'+mb(used)+'</b></span><span>Estimated available: <b>'+mb(Math.max(0,quota-used))+'</b></span></div><div class="storage-track" role="progressbar" aria-label="Estimated browser storage used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(pct)+'"><i style="width:'+pct.toFixed(1)+'%"></i></div><small class="storage-note">Browser estimates only; actual limits depend on your device and browser. Export important PDFs separately.</small>';
+  }catch(error){out.textContent='Could not read storage information: '+error.message}
+}
+$('storageBtn').onclick=async()=>{
+  $('storagePanel').hidden=!$('storagePanel').hidden;
+  if(!$('storagePanel').hidden){$('historyPanel').hidden=true;$('historyBtn').textContent='Reading history';$('storageBtn').textContent='Hide storage';await renderStorageInfo()}
+  else $('storageBtn').textContent='Device storage';
+};
 $('historyBtn').onclick=async()=>{
   $('historyPanel').hidden=!$('historyPanel').hidden;
-  if(!$('historyPanel').hidden){await renderHistory();$('historyBtn').textContent='Hide history'}else $('historyBtn').textContent='Reading history';
+  if(!$('historyPanel').hidden){$('storagePanel').hidden=true;$('storageBtn').textContent='Device storage';await renderHistory();$('historyBtn').textContent='Hide history'}else $('historyBtn').textContent='Reading history';
 };
 
 $('librarySearch').addEventListener('input',renderShelf);$('categoryFilter').onchange=renderShelf;

@@ -21,3 +21,8 @@
 .reader-controls .control-btn:focus-visible{outline:2px solid #d8b778;outline-offset:2px}
 .flipbook canvas{image-rendering:auto}
 @media(max-width:700px){.reader-controls{padding-bottom:env(safe-area-inset-bottom);min-height:64px}}
+
+.storage-summary{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:12px;color:var(--text);margin:8px 0}
+.storage-track{height:9px;border-radius:9px;background:var(--line);overflow:hidden;margin:12px 0}
+.storage-track i{display:block;height:100%;background:var(--accent);border-radius:9px}
+.storage-note{display:block;color:var(--muted);font-size:11px;line-height:1.5}

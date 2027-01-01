@@ -23,6 +23,7 @@ function exportBook(book){
 }
 let deferredInstallPrompt=null;
 const installButton=$('installBtn');
+if(installButton&&(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true))installButton.hidden=true;
 addEventListener('beforeinstallprompt',event=>{
   event.preventDefault();
   deferredInstallPrompt=event;

@@ -381,7 +381,8 @@ async function openBook(id){
     }
     updateReaderControls(last);
     $('readerLoading').textContent='Preparing page '+last+'…';
-    await renderPageNumber(last);\n    warmPageWindow(last).catch(error=>console.warn('Nearby page preparation failed:',error));
+    await renderPageNumber(last);
+    warmPageWindow(last).catch(error=>console.warn('Nearby page preparation failed:',error));
     if(fallbackReader)setFallbackPage(last);
     $('readerLoading').hidden=true;
     $('readerLoading').classList.remove('error');

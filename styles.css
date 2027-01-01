@@ -64,3 +64,37 @@
   .reader-top .icon-btn{flex:0 0 auto}
   .reader-heading{flex:0 0 112px;min-width:0}
 }
+
+
+/* Clear, discoverable feature dashboard */
+.features-section{padding:30px 0 55px;border-top:1px solid var(--line)}
+.features-heading{display:flex;align-items:end;justify-content:space-between;gap:18px;margin-bottom:22px}
+.features-heading h2{font:500 34px 'Playfair Display';margin:9px 0}
+.feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.feature-card{min-width:0;padding:18px;background:var(--surface);border:1px solid var(--line);border-radius:8px;transition:transform .18s ease,border-color .18s ease}
+.feature-card:hover{transform:translateY(-2px);border-color:var(--accent)}
+.feature-card>span{display:grid;place-items:center;width:35px;height:35px;border-radius:8px;background:var(--surface2);color:var(--accent);font-size:19px;margin-bottom:13px}
+.feature-card b{display:block;font-size:13px;color:var(--text)}
+.feature-card p{min-height:42px;font-size:11px;line-height:1.65;color:var(--muted);margin:7px 0 12px}
+.feature-card small{font-size:8px;letter-spacing:1px;color:var(--accent);font-weight:700}
+.future-note{margin-top:14px;padding:14px 16px;border:1px dashed var(--line);border-radius:7px;color:var(--muted);font-size:11px;line-height:1.7}
+.future-note b{color:var(--text)}
+/* Keep the large library toolbar usable on narrow phones */
+@media(max-width:700px){
+ .features-heading{align-items:flex-start;flex-direction:column}
+ .features-heading h2{font-size:29px}
+ .feature-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .feature-card{padding:13px}
+ .feature-card p{min-height:58px}
+ .library-tools{display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:2px 1px 9px;margin:18px 0;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+ .library-tools>*{flex:0 0 auto}
+ .library-tools .searchbox{flex:0 0 min(78vw,300px)}
+ .library-tools select{min-width:120px}
+ .library-tools .view-toggle{margin-left:0}
+ .library-tools .outline-btn{white-space:nowrap}
+ .reader-top{overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+ .reader-top::-webkit-scrollbar,.library-tools::-webkit-scrollbar{display:none}
+ .reader-top .icon-btn{flex:0 0 auto}
+ .reader-heading{flex:0 0 min(34vw,180px)}
+}
+@media(max-width:370px){.feature-grid{grid-template-columns:1fr}.feature-card p{min-height:0}}

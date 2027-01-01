@@ -227,9 +227,9 @@ async function renderPageNumber(number){
     const page=await pdfDoc.getPage(number),canvas=pageCanvases[number-1];
     if(!canvas)return;
     const base=page.getViewport({scale:1}),size=pageSize();
-    const cssScale=Math.min((size.width-18)/base.width,(size.height-18)/base.height,1.35);
-    const pixelRatio=Math.min(window.devicePixelRatio||1,1.5);
-    const pixelBudget=2200000;
+    const cssScale=Math.min((size.width-18)/base.width,(size.height-18)/base.height,2);
+    const pixelRatio=Math.min(window.devicePixelRatio||1,2);
+    const pixelBudget=(navigator.deviceMemory&&navigator.deviceMemory<=4)?3200000:5200000;
     const scale=Math.min(cssScale*pixelRatio,Math.sqrt(pixelBudget/(base.width*base.height)));
     const viewport=page.getViewport({scale});
     canvas.width=Math.max(1,Math.ceil(viewport.width));
@@ -296,15 +296,9 @@ $('readingPopupDone').onclick=()=>{$('readingGoalPopup').hidden=true;readingGoal
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')saveReadingTimer()});
 async function warmPageWindow(center){
   if(!pdfDoc)return;
-  const targets=[center,center+1,center-1,center+2,center-2].filter(n=>n>=1&&n<=pdfDoc.numPages);
-  for(const n of targets){
-    try{await renderPageNumber(n)}
-    catch(error){
-      console.warn('Page render failed:',n,error);
-      if(n===center)throw new Error('Page '+n+' could not be displayed: '+(error?.message||String(error)));
-    }
-  }
-  const keep=new Set(targets);
+  await renderPageNumber(center);
+  const targets=[center+1,center-1,center+2,center-2].filter(n=>n>=1&&n<=pdfDoc.numPages);
+  const keep=new Set([center,...targets]);
   for(const n of [...renderedPages]){
     if(!keep.has(n)&&Math.abs(n-center)>2){
       const canvas=pageCanvases[n-1];
@@ -312,6 +306,14 @@ async function warmPageWindow(center){
       renderedPages.delete(n);
     }
   }
+  // Show the requested page first; prepare nearby pages after the reader is usable.
+  setTimeout(async()=>{
+    for(const n of targets){
+      if(!pdfDoc)return;
+      try{await renderPageNumber(n)}
+      catch(error){console.warn('Nearby page render failed:',n,error)}
+    }
+  },0);
 }
 let openingBook=false;
 async function openBook(id){
@@ -376,7 +378,7 @@ async function openBook(id){
     }
     updateReaderControls(last);
     $('readerLoading').textContent='Preparing page '+last+'…';
-    await warmPageWindow(last);
+    await renderPageNumber(last);\n    warmPageWindow(last).catch(error=>console.warn('Nearby page preparation failed:',error));
     if(fallbackReader)setFallbackPage(last);
     $('readerLoading').hidden=true;
     $('readerLoading').classList.remove('error');

@@ -86,6 +86,27 @@ $('storageBtn').onclick=async()=>{
   if(!$('storagePanel').hidden){$('historyPanel').hidden=true;$('historyBtn').textContent='Reading history';$('storageBtn').textContent='Hide storage';await renderStorageInfo()}
   else $('storageBtn').textContent='Device storage';
 };
+async function renderReadingStats(){
+  const books=await getShelfBooks(),byDate={},byBook=[];
+  let total=0;
+  for(const book of books){
+    const log=getBookMeta(book.id).readingLog||[];
+    const seconds=log.reduce((sum,row)=>sum+Math.max(0,Number(row.seconds)||0),0);
+    if(seconds)byBook.push({name:book.name,seconds});
+    for(const row of log){const value=Math.max(0,Number(row.seconds)||0);byDate[row.date]=(byDate[row.date]||0)+value;total+=value}
+  }
+  const dates=Object.keys(byDate).sort((a,b)=>b.localeCompare(a)).slice(0,30);
+  byBook.sort((a,b)=>b.seconds-a.seconds);
+  const out=$('readingStatsResults');
+  if(!total){out.textContent='Reading statistics will appear here after you read a book with the timer enabled.';return}
+  out.innerHTML='<div class="reading-log-total">Total reading time: <b>'+esc(fmtReadTime(total))+'</b></div><strong>By book</strong>'+byBook.map(x=>'<div class="reading-log-row"><span>'+esc(x.name)+'</span><b>'+esc(fmtReadTime(x.seconds))+'</b></div>').join('')+'<strong>By date · latest 30 days with activity</strong>'+dates.map(date=>'<div class="reading-log-row"><span>'+esc(date)+'</span><b>'+esc(fmtReadTime(byDate[date]))+'</b></div>').join('');
+}
+$('readingStatsBtn').onclick=async()=>{
+  const panel=$('readingStatsPanel');panel.hidden=!panel.hidden;
+  $('historyPanel').hidden=true;$('storagePanel').hidden=true;
+  $('historyBtn').textContent='Reading history';$('storageBtn').textContent='Device storage';
+  if(!panel.hidden)await renderReadingStats();
+};
 $('historyBtn').onclick=async()=>{
   $('historyPanel').hidden=!$('historyPanel').hidden;
   if(!$('historyPanel').hidden){$('storagePanel').hidden=true;$('storageBtn').textContent='Device storage';await renderHistory();$('historyBtn').textContent='Hide history'}else $('historyBtn').textContent='Reading history';

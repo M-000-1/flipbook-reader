@@ -6,9 +6,19 @@ const saveMeta=v=>{try{localStorage.setItem(META_KEY,JSON.stringify(v));return t
 const meta=readMeta();
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 async function loadPdfDocument(data){
-  const bytes=data instanceof ArrayBuffer?data.slice(0):data;
-  try{return await pdfjsLib.getDocument({data:bytes}).promise}
-  catch(workerError){console.warn('PDF worker load failed; retrying without worker:',workerError);return await pdfjsLib.getDocument({data:bytes instanceof ArrayBuffer?bytes.slice(0):bytes,disableWorker:true}).promise}
+  if(!window.pdfjsLib)throw new Error('PDF reader library did not load. Connect to internet once and refresh.');
+  let source;
+  if(data instanceof Blob)source=new Uint8Array(await data.arrayBuffer());
+  else if(data instanceof ArrayBuffer)source=new Uint8Array(data.slice(0));
+  else if(ArrayBuffer.isView(data))source=new Uint8Array(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
+  else throw new Error('Saved PDF data is missing or has an unsupported format. Please add this PDF again.');
+  if(!source.byteLength)throw new Error('Saved PDF file is empty. Please add this PDF again.');
+  try{return await pdfjsLib.getDocument({data:source}).promise}
+  catch(workerError){
+    console.warn('PDF worker load failed; retrying without worker:',workerError);
+    const retryBytes=source.slice();
+    return await pdfjsLib.getDocument({data:retryBytes,disableWorker:true}).promise;
+  }
 }
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -286,7 +296,13 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState!==
 async function warmPageWindow(center){
   if(!pdfDoc)return;
   const targets=[center,center+1,center-1,center+2,center-2].filter(n=>n>=1&&n<=pdfDoc.numPages);
-  for(const n of targets){try{await renderPageNumber(n)}catch(error){console.warn('Page render failed:',n,error)}}
+  for(const n of targets){
+    try{await renderPageNumber(n)}
+    catch(error){
+      console.warn('Page render failed:',n,error);
+      if(n===center)throw new Error('Page '+n+' could not be displayed: '+(error?.message||String(error)));
+    }
+  }
   const keep=new Set(targets);
   for(const n of [...renderedPages]){
     if(!keep.has(n)&&Math.abs(n-center)>2){
@@ -297,8 +313,11 @@ async function warmPageWindow(center){
   }
 }
 async function openBook(id){
-  currentBook=await getBook(id);if(!currentBook)return;helperTextCache='';
+  helperTextCache='';
   try{
+    currentBook=await getBook(id);
+    if(!currentBook)throw new Error('This book is no longer saved on this device. Refresh your bookshelf.');
+    if(!currentBook.data)throw new Error('The saved PDF file data is missing. Please add this PDF again.');
     if(!window.pdfjsLib)throw Error('PDF reader library did not load. Connect to internet once and refresh.');
     pdfDoc=await loadPdfDocument(currentBook.data);
     $('readerTitle').textContent=currentBook.name;
@@ -353,9 +372,10 @@ async function openBook(id){
     updateBookmarkButton();searchIndex=[];
   }catch(err){
     $('readerModal').hidden=true;document.body.style.overflow='';
-    if(flip){flip.destroy();flip=null}
+    if(flip){try{flip.destroy()}catch{}flip=null}
+    if(pdfDoc){try{await pdfDoc.destroy()}catch{}}
     pdfDoc=null;fallbackReader=false;$('flipBook').classList.remove('reader-fallback');pageCanvases=[];renderedPages.clear();pageRenderTasks.clear();
-    notify('Unable to open PDF: '+err.message);
+    notify('Unable to open PDF: '+(err?.message||String(err)));
   }
 }
 let helperTextCache='';

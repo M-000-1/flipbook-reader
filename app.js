@@ -21,6 +21,29 @@ function exportBook(book){
     notify('PDF export started');
   }catch(error){notify('Could not export PDF: '+error.message)}
 }
+let deferredInstallPrompt=null;
+const installButton=$('installBtn');
+if(installButton&&(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true))installButton.hidden=true;
+addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault();
+  deferredInstallPrompt=event;
+  if(installButton)installButton.hidden=false;
+});
+addEventListener('appinstalled',()=>{
+  deferredInstallPrompt=null;
+  if(installButton)installButton.hidden=true;
+  notify('Flipbook Reader installed');
+});
+if(installButton)installButton.onclick=async()=>{
+  if(!deferredInstallPrompt){
+    notify('Chrome menu ⋮ खोलें और “Install app” या “Add to Home screen” चुनें');
+    return;
+  }
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt=null;
+  installButton.hidden=true;
+};
 function updateNetwork(){const online=navigator.onLine,el=$('networkState');el.className='network '+(online?'online':'offline');el.querySelector('span').textContent=online?'Online':'Offline'}
 addEventListener('online',updateNetwork);addEventListener('offline',updateNetwork);updateNetwork();
 function applyTheme(theme){document.documentElement.dataset.theme=theme;localStorage.setItem('flipbook-theme',theme);$('themeBtn').textContent=theme==='dark'?'☼':'☾';document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#101114':'#f5f3ee'}

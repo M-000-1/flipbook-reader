@@ -133,8 +133,35 @@ $('bookmarksListBtn').onclick=()=>{
 $('noteBtn').onclick=()=>{if(!currentBook)return;const p=currentPage(),notes=getBookMeta(currentBook.id).notes||{};$('notePageLabel').textContent='Page '+p;$('noteText').value=notes[p]||'';$('noteDialog').hidden=false};
 $('closeNote').onclick=()=>$('noteDialog').hidden=true;
 $('noteForm').onsubmit=e=>{e.preventDefault();const p=currentPage(),notes=getBookMeta(currentBook.id).notes||{};notes[p]=$('noteText').value.trim();setBookMeta(currentBook.id,{notes});$('noteDialog').hidden=true;notify('Note saved on this device')};
-$('readerSearchBtn').onclick=()=>{$('readerSearchPanel').hidden=!$('readerSearchPanel').hidden;if(!$('readerSearchPanel').hidden)$('pdfSearch').focus()};
-$('runPdfSearch').onclick=async()=>{if(!pdfDoc)return;const q=$('pdfSearch').value.trim().toLowerCase();if(!q)return;const out=$('searchResults');out.textContent='Searching pages…';const found=[];for(let n=1;n<=pdfDoc.numPages;n++){const page=await pdfDoc.getPage(n),content=await page.getTextContent(),text=content.items.map(x=>x.str).join(' ');const at=text.toLowerCase().indexOf(q);if(at>=0)found.push({page:n,text:text.slice(Math.max(0,at-45),Math.min(text.length,at+q.length+75))});if(found.length>=30)break}out.innerHTML='';if(!found.length){out.textContent='No matching text found. Scanned-image PDFs may not contain searchable text.';return}found.forEach(hit=>{const btn=document.createElement('button');btn.className='result-item';btn.textContent='Page '+hit.page+' — …'+hit.text+'…';btn.onclick=()=>{flip?.turnToPage(hit.page-1);$('pageIndicator').textContent='Page '+hit.page+' / '+pdfDoc.numPages};out.appendChild(btn)})};
+$('readerSearchBtn').onclick=()=>{$('readerSearchPanel').hidden=!$('readerSearchPanel').hidden;if(!$('readerSearchPanel').hidden){$('bookmarkPanel').hidden=true;$('pdfSearch').focus()}};
+$('runPdfSearch').onclick=async()=>{
+  if(!pdfDoc)return;
+  const q=$('pdfSearch').value.trim().toLowerCase();
+  if(!q)return;
+  const out=$('searchResults'),button=$('runPdfSearch'),found=[];
+  button.disabled=true;button.textContent='Searching…';
+  try{
+    for(let n=1;n<=pdfDoc.numPages;n++){
+      const page=await pdfDoc.getPage(n),content=await page.getTextContent(),text=content.items.map(x=>x.str).join(' ');
+      const at=text.toLowerCase().indexOf(q);
+      if(at>=0)found.push({page:n,text:text.slice(Math.max(0,at-45),Math.min(text.length,at+q.length+75))});
+      if(n%5===0||n===pdfDoc.numPages){
+        out.textContent='Searching page '+n+' of '+pdfDoc.numPages+'…';
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      if(found.length>=30)break;
+    }
+    out.innerHTML='';
+    if(!found.length){out.textContent='No matching text found. Scanned-image PDFs may not contain searchable text.';return}
+    found.forEach(hit=>{
+      const btn=document.createElement('button');btn.className='result-item';btn.type='button';
+      btn.textContent='Page '+hit.page+' — …'+hit.text+'…';
+      btn.onclick=()=>{flip?.turnToPage(hit.page-1);$('pageIndicator').textContent='Page '+hit.page+' / '+pdfDoc.numPages;$('readerSearchPanel').hidden=true};
+      out.appendChild(btn);
+    });
+  }catch(error){out.textContent='Search could not be completed: '+error.message}
+  finally{button.disabled=false;button.textContent='Search'}
+};
 $('pdfSearch').addEventListener('keydown',e=>{if(e.key==='Enter')$('runPdfSearch').click()});
 $('noteDialog').addEventListener('click',e=>{if(e.target===$('noteDialog'))$('noteDialog').hidden=true});
 $('readerModal').addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('noteDialog').hidden)return;if(e.key==='ArrowRight')flip?.flipNext();if(e.key==='ArrowLeft')flip?.flipPrev()});

@@ -1,1 +1,12 @@
-{"name":"FlipBook Reader","short_name":"FlipBook","start_url":"./","scope":"./","display":"standalone","background_color":"#11100e","theme_color":"#11100e","description":"Premium offline PDF bookshelf","icons":[]}
+{
+  "name": "Flipbook Reader Studio",
+  "short_name": "Flipbook Reader",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101114",
+  "theme_color": "#101114",
+  "description": "An offline-first digital PDF bookshelf and flipbook reader.",
+  "orientation": "any",
+  "icons": []
+}

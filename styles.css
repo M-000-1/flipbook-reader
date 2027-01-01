@@ -113,3 +113,7 @@
 .book-cover-placeholder strong{font:22px/1.18 'Playfair Display';overflow-wrap:anywhere}
 .list-view .book-cover-placeholder{padding:7px}
 .list-view .book-cover-placeholder strong{font-size:11px}
+
+.feature-action{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;appearance:none;-webkit-appearance:none;background:var(--surface);}
+.feature-action:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.feature-action:active{transform:scale(.985)}

@@ -521,4 +521,24 @@ $('pdfSearch').addEventListener('keydown',e=>{if(e.key==='Enter')$('runPdfSearch
 $('noteDialog').addEventListener('click',e=>{if(e.target===$('noteDialog'))$('noteDialog').hidden=true});
 $('readerModal').addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('noteDialog').hidden)return;if(e.key==='ArrowRight')flip?.flipNext();if(e.key==='ArrowLeft')flip?.flipPrev()});
 $('demoInfo').setAttribute('aria-label','Explore reader features');
+
+document.querySelectorAll('[data-feature]').forEach(card=>card.addEventListener('click',async()=>{
+  const action=card.dataset.feature;
+  const libraryActions={history:'historyBtn',stats:'readingStatsBtn',backup:'backupBtn',restore:'restoreBtn',storage:'storageBtn'};
+  if(libraryActions[action]){$(libraryActions[action]).click();$('librarySection').scrollIntoView({behavior:'smooth'});return}
+  if(action==='offline'){
+    $('installBtn').click();
+    notify('Offline use: website ko pehle online kholkar cache hone dein.');
+    return;
+  }
+  const books=await getShelfBooks();
+  if(!books.length){notify('Pehle Add PDF se ek kitab upload karein.');$('pdfInput').click();return}
+  $('librarySection').scrollIntoView({behavior:'smooth'});
+  await openBook(books.sort((x,y)=>(y.added||0)-(x.added||0))[0].id);
+  if(!$('readerModal').hidden){
+    const target={bookmarks:'bookmarksListBtn',notes:'notesListBtn',search:'readerSearchBtn',timer:'readingGoalBtn',helper:'helperBtn'}[action];
+    if(target)$(target).click();
+  }
+}));
+
 openDB().then(d=>{db=d;renderShelf()}).catch(err=>{console.error(err);notify('Local storage unavailable in this browser')});

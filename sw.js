@@ -1,4 +1,4 @@
-const CACHE='flipbook-reader-v12';
+const CACHE='flipbook-reader-v13';
 const FILES=['./','./index.html','./styles.css','./app.js','./manifest.json','./icon.svg','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js','https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js','https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.min.js'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);for(const file of FILES){try{await cache.add(file)}catch(error){console.warn('Cache skipped:',file)}}await self.skipWaiting()})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys())if(key.startsWith('flipbook-reader-')&&key!==CACHE)await caches.delete(key);await self.clients.claim()})()));

@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const DB_NAME='flipbook-reader',STORE='books',META_KEY='flipbook-reader-meta-v2';
+const DB_NAME='flipbook-reader',STORE='books',MEMORY_STORE='assistantMemory',META_KEY='flipbook-reader-meta-v2';
 let db=null,currentBook=null,pdfDoc=null,flip=null,searchIndex=[],toastTimer=null;
 const readMeta=()=>{try{return JSON.parse(localStorage.getItem(META_KEY)||'{}')}catch{return {}}};
 const saveMeta=v=>{try{localStorage.setItem(META_KEY,JSON.stringify(v));return true}catch(error){console.warn('Metadata could not be saved:',error);notify('Bookmarks or notes could not be saved. Device storage may be full.');return false}};
@@ -7,10 +7,13 @@ const meta=readMeta();
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE,{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,2);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE,{keyPath:'id'});if(!req.result.objectStoreNames.contains(MEMORY_STORE))req.result.createObjectStore(MEMORY_STORE,{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 function getShelfBooks(){return new Promise((resolve,reject)=>{const out=[],r=db.transaction(STORE).objectStore(STORE).openCursor();r.onsuccess=()=>{const cur=r.result;if(cur){const b=cur.value;out.push({id:b.id,name:b.name,pages:b.pages,added:b.added});cur.continue()}else resolve(out)};r.onerror=()=>reject(r.error)})}
 function getBook(id){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function putBook(book){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite'),r=tx.objectStore(STORE).put(book);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||r.error||new Error('Storage transaction failed'));tx.onerror=()=>reject(tx.error||r.error||new Error('Storage transaction failed'))})}
+function getAssistantMemory(id){return new Promise((resolve,reject)=>{const r=db.transaction(MEMORY_STORE).objectStore(MEMORY_STORE).get(id);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error)})}
+function putAssistantMemory(record){return new Promise((resolve,reject)=>{const tx=db.transaction(MEMORY_STORE,'readwrite'),r=tx.objectStore(MEMORY_STORE).put(record);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||r.error);tx.onerror=()=>reject(tx.error||r.error)})}
+function deleteAssistantMemory(id){return new Promise((resolve,reject)=>{const tx=db.transaction(MEMORY_STORE,'readwrite');tx.objectStore(MEMORY_STORE).delete(id);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error)})}
 function deleteBook(id){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite'),r=tx.objectStore(STORE).delete(id);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||r.error||new Error('Delete failed'));tx.onerror=()=>reject(tx.error||r.error||new Error('Delete failed'))})}
 function exportBook(book){
   try{
@@ -269,18 +272,16 @@ async function openBook(id){
 }
 let helperTextCache='';
 async function extractBookText(){
-  if(!pdfDoc)throw new Error('Open a book first.');
+  if(!pdfDoc||!currentBook)throw new Error('Open a book first.');
   if(helperTextCache)return helperTextCache;
+  const memoryId='text:'+currentBook.id;
+  try{const saved=await getAssistantMemory(memoryId);if(saved?.text){helperTextCache=saved.text;$('memoryStatus').textContent='Memory used · saved text loaded';return helperTextCache}}catch(error){console.warn('Memory read failed',error)}
   const limit=Math.min(pdfDoc.numPages,100),parts=[];
-  for(let n=1;n<=limit;n++){
-    const page=await pdfDoc.getPage(n),content=await page.getTextContent();
-    const text=content.items.map(item=>item.str).join(' ').replace(/\\s+/g,' ').trim();
-    if(text)parts.push({page:n,text});
-    if(n%5===0){$('summaryOutput').textContent='Reading PDF text… page '+n+' of '+limit;await new Promise(resolve=>setTimeout(resolve,0))}
-  }
-  helperTextCache=parts.map(x=>'Page '+x.page+': '+x.text).join('\\n');
-  if(!helperTextCache)throw new Error('No selectable text found. Scanned-image PDFs need OCR, which is not available in this offline assistant.');
-  if(pdfDoc.numPages>limit)helperTextCache+='\\n[Only the first '+limit+' pages were included.]';
+  for(let n=1;n<=limit;n++){const page=await pdfDoc.getPage(n),content=await page.getTextContent(),text=content.items.map(item=>item.str).join(' ').replace(/\s+/g,' ').trim();if(text)parts.push({page:n,text});if(n%5===0){$('summaryOutput').textContent='Reading PDF text… page '+n+' of '+limit;await new Promise(resolve=>setTimeout(resolve,0))}}
+  helperTextCache=parts.map(x=>'Page '+x.page+': '+x.text).join('\n');
+  if(!helperTextCache)throw new Error('No selectable text found. Scanned PDFs need OCR, which is not available offline.');
+  if(pdfDoc.numPages>limit)helperTextCache+='\n[Only the first '+limit+' pages were included.]';
+  try{await putAssistantMemory({id:memoryId,kind:'book-text',bookId:currentBook.id,text:helperTextCache,savedAt:Date.now()});$('memoryStatus').textContent='Memory saved · '+parts.length+' pages indexed'}catch(error){$('memoryStatus').textContent='Memory unavailable · storage may be full'}
   return helperTextCache;
 }
 function splitHelperSentences(text){
@@ -300,7 +301,11 @@ function assistantPassages(query,limit=5){
 }
 $('helperBtn').onclick=()=>{
   $('helperPanel').hidden=!$('helperPanel').hidden;
-  if(!$('helperPanel').hidden){$('bookmarkPanel').hidden=true;$('notesPanel').hidden=true;$('readerSearchPanel').hidden=true}
+  if(!$('helperPanel').hidden){$('bookmarkPanel').hidden=true;$('notesPanel').hidden=true;$('readerSearchPanel').hidden=true;$('memoryStatus').textContent='Memory is stored only on this device'}
+};
+$('clearAssistantMemory').onclick=async()=>{
+  if(!currentBook||!confirm('Clear saved assistant memory for this book? Your PDF, notes and bookmarks will stay.'))return;
+  try{const keys=await new Promise((resolve,reject)=>{const out=[],req=db.transaction(MEMORY_STORE).objectStore(MEMORY_STORE).openCursor();req.onsuccess=()=>{const c=req.result;if(c){if(c.value.bookId===currentBook.id)out.push(c.key);c.continue()}else resolve(out)};req.onerror=()=>reject(req.error)});for(const key of keys)await deleteAssistantMemory(key);helperTextCache='';$('memoryStatus').textContent='Memory cleared for this book';$('answerOutput').textContent='Ask a question about this book.';notify('Assistant memory cleared')}catch(error){notify('Could not clear memory: '+error.message)}
 };
 document.querySelectorAll('[data-assistant-tab]').forEach(tab=>tab.addEventListener('click',()=>{
   document.querySelectorAll('[data-assistant-tab]').forEach(x=>x.classList.toggle('active',x===tab));
@@ -318,8 +323,12 @@ $('askHelper').onclick=async()=>{
   btn.disabled=true;
   try{
     await extractBookText();
-    const hits=assistantPassages(q,6);
-    out.textContent=hits.length?hits.map(x=>'• [Page '+x.s.page+'] '+x.s.text).join('\\n\\n'):'No matching passage found. Try different words used in the PDF.';
+    const cacheId='qa:'+currentBook.id+':'+q.toLowerCase().replace(/\s+/g,' ').trim(),cached=await getAssistantMemory(cacheId);
+    if(cached?.answer){out.textContent=cached.answer+'\\n\\n↻ Retrieved from saved memory';$('memoryStatus').textContent='Memory used · previous question found';return}
+    const hits=assistantPassages(q,6),answer=hits.length?hits.map(x=>'• [Page '+x.s.page+'] '+x.s.text).join('\\n\\n'):'No matching passage found. Try different words used in the PDF.';
+    out.textContent=answer;
+    await putAssistantMemory({id:cacheId,kind:'question-answer',bookId:currentBook.id,question:q,answer,savedAt:Date.now()});
+    $('memoryStatus').textContent='Memory updated · question saved';
   }catch(error){out.textContent=error.message}
   finally{btn.disabled=false}
 };

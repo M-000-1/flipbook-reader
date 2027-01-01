@@ -47,3 +47,6 @@
 .assistant-view>button{min-height:36px;margin:5px 0;background:#d8b778;color:#21180c;border:0;border-radius:5px;padding:7px 13px;font-size:11px;font-weight:700}
 .assistant-view .helper-output{max-height:190px;overflow:auto}
 @media(max-width:700px){.reader-top{gap:5px;padding:0 7px}.reader-top .icon-btn{width:34px;height:34px;min-width:34px;font-size:15px}.reader-heading b{font-size:11px}.reader-top #flipSoundBtn{font-size:9px;width:auto;padding:0 6px}}
+
+.assistant-memory-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:7px 9px;margin:7px 0;background:#b99b5a12;border:1px solid #d8b77844;border-radius:6px;font-size:10px;color:var(--muted,#aaa)}
+.assistant-memory-bar button{flex:0 0 auto;background:transparent;border:1px solid #d8b77877;border-radius:5px;color:inherit;padding:5px 8px;font-size:10px}

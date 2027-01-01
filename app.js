@@ -208,7 +208,7 @@ $('pdfInput').onchange=async e=>{
   await renderShelf();
 };
 $('demoInfo').onclick=()=>$('features').scrollIntoView({behavior:'smooth'});
-function pageSize(){const stage=$('.reader-stage'),mobile=innerWidth<700;const availableW=Math.max(220,stage.clientWidth-24),availableH=Math.max(280,stage.clientHeight-24);const a4Ratio=210/297;const maxPageW=mobile?Math.min(availableW*.94,460):Math.min(availableW/2-8,460);const width=Math.max(220,Math.min(maxPageW,availableH*a4Ratio));const height=Math.min(availableH,width/a4Ratio);return {width:Math.round(height*a4Ratio),height:Math.round(height)}}
+function pageSize(){const stage=document.querySelector('.reader-stage');const mobile=innerWidth<700;const stageWidth=stage?.clientWidth||Math.max(280,innerWidth-24);const stageHeight=stage?.clientHeight||Math.max(360,innerHeight-180);const availableW=Math.max(220,stageWidth-24),availableH=Math.max(280,stageHeight-24);const a4Ratio=210/297;const maxPageW=mobile?Math.min(availableW*.94,460):Math.min(availableW/2-8,460);const width=Math.max(220,Math.min(maxPageW,availableH*a4Ratio));const height=Math.min(availableH,width/a4Ratio);return {width:Math.round(height*a4Ratio),height:Math.round(height)}}
 let pageCanvases=[],renderedPages=new Set(),pageRenderTasks=new Map();
 let fallbackReader=false,fallbackPage=1;
 function setFallbackPage(page){

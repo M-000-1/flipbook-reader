@@ -208,7 +208,7 @@ $('pdfInput').onchange=async e=>{
   await renderShelf();
 };
 $('demoInfo').onclick=()=>$('features').scrollIntoView({behavior:'smooth'});
-function pageSize(){const stage=document.querySelector('.reader-stage');const mobile=innerWidth<700;const stageWidth=stage?.clientWidth||Math.max(280,innerWidth-24);const stageHeight=stage?.clientHeight||Math.max(360,innerHeight-180);const availableW=Math.max(220,stageWidth-24),availableH=Math.max(280,stageHeight-24);const a4Ratio=210/297;const maxPageW=mobile?Math.min(availableW*.94,460):Math.min(availableW/2-8,460);const width=Math.max(220,Math.min(maxPageW,availableH*a4Ratio));const height=Math.min(availableH,width/a4Ratio);return {width:Math.round(height*a4Ratio),height:Math.round(height)}}
+function pageSize(pageRatio=210/297){const stage=document.querySelector('.reader-stage');const mobile=innerWidth<700;const stageWidth=stage?.clientWidth||Math.max(280,innerWidth-24);const stageHeight=stage?.clientHeight||Math.max(360,innerHeight-180);const availableW=Math.max(220,stageWidth-24),availableH=Math.max(280,stageHeight-24);const ratio=Number.isFinite(pageRatio)&&pageRatio>0?pageRatio:210/297;const maxPageW=mobile?Math.min(availableW*.94,460):Math.min(availableW/2-8,460);const width=Math.max(180,Math.min(maxPageW,availableH*ratio));const height=Math.max(240,Math.min(availableH,width/ratio));return {width:Math.round(height*ratio),height:Math.round(height)}}
 let pageCanvases=[],renderedPages=new Set(),pageRenderTasks=new Map();
 let fallbackReader=false,fallbackPage=1;
 function setFallbackPage(page){
@@ -226,7 +226,7 @@ async function renderPageNumber(number){
   const task=(async()=>{
     const page=await pdfDoc.getPage(number),canvas=pageCanvases[number-1];
     if(!canvas)return;
-    const base=page.getViewport({scale:1}),size=pageSize();
+    const base=page.getViewport({scale:1}),size=pageSize(base.width/base.height);
     const cssScale=Math.min((size.width-18)/base.width,(size.height-18)/base.height,2);
     const pixelRatio=Math.min(window.devicePixelRatio||1,2);
     const pixelBudget=(navigator.deviceMemory&&navigator.deviceMemory<=4)?3200000:5200000;
@@ -341,7 +341,10 @@ async function openBook(id){
     loadReadingTimer();startReadingTimer();
     if(flip){flip.destroy();flip=null}
     pageCanvases=[];renderedPages.clear();pageRenderTasks.clear();
-    const size=pageSize();
+    const firstPage=await pdfDoc.getPage(1);
+    const firstViewport=firstPage.getViewport({scale:1});
+    const size=pageSize(firstViewport.width/firstViewport.height);
+    firstPage.cleanup();
     for(let n=1;n<=pdfDoc.numPages;n++){
       const wrap=document.createElement('div'),canvas=document.createElement('canvas');
       wrap.className='page';canvas.setAttribute('aria-label','PDF page '+n);

@@ -26,7 +26,86 @@ $('listView').onclick=()=>{ $('bookshelf').classList.add('list-view');$('listVie
 $('pdfInput').onchange=async e=>{const files=[...e.target.files];for(const file of files){try{if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf'))throw Error('PDF only');const data=await file.arrayBuffer(),doc=await pdfjsLib.getDocument({data:data.slice(0)}).promise;await putBook({id:String(Date.now())+'-'+Math.random().toString(36).slice(2,7),name:file.name,data,pages:doc.numPages,added:Date.now()});notify('Added '+file.name)}catch(err){notify('Could not add '+file.name+': '+err.message)}}e.target.value='';await renderShelf()};
 $('demoInfo').onclick=()=>$('features').scrollIntoView({behavior:'smooth'});
 function pageSize(){const stage=$('.reader-stage'),mobile=innerWidth<700;const maxW=Math.max(220,Math.min(mobile?stage.clientWidth*.78:440,440)),maxH=Math.max(260,stage.clientHeight-25);return {width:Math.min(maxW,maxH*.72),height:Math.min(maxH,maxW*1.38)}}
-async function openBook(id){const books=await getAll();currentBook=books.find(b=>b.id===id);if(!currentBook)return;try{if(!window.pdfjsLib)throw Error('PDF reader library did not load. Connect to internet once and refresh.');pdfDoc=await pdfjsLib.getDocument({data:currentBook.data.slice(0)}).promise;$('readerTitle').textContent=currentBook.name;$('readerMeta').textContent=pdfDoc.numPages+' pages · Stored on this device';$('readerModal').hidden=false;$('readerLoading').hidden=false;$('flipBook').innerHTML='';$('readerSearchPanel').hidden=true;document.body.style.overflow='hidden';if(flip){flip.destroy();flip=null}const size=pageSize(),pages=[];for(let n=1;n<=pdfDoc.numPages;n++){const page=await pdfDoc.getPage(n),base=page.getViewport({scale:1}),scale=Math.min((size.width-18)/base.width,(size.height-18)/base.height,1.5),vp=page.getViewport({scale}),wrap=document.createElement('div'),canvas=document.createElement('canvas');wrap.className='page';canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);wrap.appendChild(canvas);$('flipBook').appendChild(wrap);pages.push(wrap);await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:vp}).promise}if(window.St&&St.PageFlip){flip=new St.PageFlip($('flipBook'),{width:size.width,height:size.height,size:'fixed',minWidth:220,maxWidth:500,minHeight:280,maxHeight:750,showCover:true,usePortrait:true,flippingTime:600,drawShadow:true,autoSize:true, mobileScrollSupport:true});flip.loadFromHTML(document.querySelectorAll('#flipBook .page'));flip.on('flip',e=>{const p=e.data+1;$('pageIndicator').textContent='Page '+p+' / '+pdfDoc.numPages;setBookMeta(currentBook.id,{lastPage:p,lastRead:Date.now()});updateBookmarkButton()});const last=getBookMeta(id).lastPage||1;if(last>1)flip.turnToPage(Math.min(last-1,pdfDoc.numPages-1));$('pageIndicator').textContent='Page '+last+' / '+pdfDoc.numPages}else{$('flipBook').innerHTML='';const msg=document.createElement('p');msg.textContent='Page-turn library could not load. Check your connection and refresh.';$('flipBook').append(msg)}$('readerLoading').hidden=true;setBookMeta(id,{lastRead:Date.now(),lastPage:getBookMeta(id).lastPage||1});updateBookmarkButton();searchIndex=[]}catch(err){$('readerModal').hidden=true;document.body.style.overflow='';notify('Unable to open PDF: '+err.message)}}
+let pageCanvases=[],renderedPages=new Set(),pageRenderTasks=new Map();
+async function renderPageNumber(number){
+  if(!pdfDoc||number<1||number>pdfDoc.numPages||renderedPages.has(number))return;
+  if(pageRenderTasks.has(number))return pageRenderTasks.get(number);
+  const task=(async()=>{
+    const page=await pdfDoc.getPage(number),canvas=pageCanvases[number-1];
+    if(!canvas)return;
+    const base=page.getViewport({scale:1}),size=pageSize();
+    const scale=Math.min((size.width-18)/base.width,(size.height-18)/base.height,1.35);
+    const viewport=page.getViewport({scale});
+    canvas.width=Math.max(1,Math.ceil(viewport.width));
+    canvas.height=Math.max(1,Math.ceil(viewport.height));
+    const context=canvas.getContext('2d',{alpha:false});
+    await page.render({canvasContext:context,viewport}).promise;
+    renderedPages.add(number);
+    page.cleanup();
+  })().finally(()=>pageRenderTasks.delete(number));
+  pageRenderTasks.set(number,task);
+  return task;
+}
+async function warmPageWindow(center){
+  if(!pdfDoc)return;
+  const targets=[center,center+1,center-1,center+2,center-2].filter(n=>n>=1&&n<=pdfDoc.numPages);
+  for(const n of targets){try{await renderPageNumber(n)}catch(error){console.warn('Page render failed:',n,error)}}
+  const keep=new Set(targets);
+  for(const n of [...renderedPages]){
+    if(!keep.has(n)&&Math.abs(n-center)>2){
+      const canvas=pageCanvases[n-1];
+      if(canvas){canvas.width=1;canvas.height=1}
+      renderedPages.delete(n);
+    }
+  }
+}
+async function openBook(id){
+  const books=await getAll();currentBook=books.find(b=>b.id===id);if(!currentBook)return;
+  try{
+    if(!window.pdfjsLib)throw Error('PDF reader library did not load. Connect to internet once and refresh.');
+    pdfDoc=await pdfjsLib.getDocument({data:currentBook.data.slice(0)}).promise;
+    $('readerTitle').textContent=currentBook.name;
+    $('readerMeta').textContent=pdfDoc.numPages+' pages · Stored on this device';
+    $('readerModal').hidden=false;$('readerLoading').hidden=false;
+    $('readerLoading').textContent='Preparing your book…';
+    $('flipBook').innerHTML='';$('readerSearchPanel').hidden=true;
+    document.body.style.overflow='hidden';
+    if(flip){flip.destroy();flip=null}
+    pageCanvases=[];renderedPages.clear();pageRenderTasks.clear();
+    const size=pageSize();
+    for(let n=1;n<=pdfDoc.numPages;n++){
+      const wrap=document.createElement('div'),canvas=document.createElement('canvas');
+      wrap.className='page';canvas.setAttribute('aria-label','PDF page '+n);
+      wrap.appendChild(canvas);$('flipBook').appendChild(wrap);pageCanvases.push(canvas);
+    }
+    if(window.St&&St.PageFlip){
+      flip=new St.PageFlip($('flipBook'),{width:size.width,height:size.height,size:'fixed',minWidth:220,maxWidth:500,minHeight:280,maxHeight:750,showCover:true,usePortrait:true,flippingTime:600,drawShadow:true,autoSize:true,mobileScrollSupport:true});
+      flip.loadFromHTML(document.querySelectorAll('#flipBook .page'));
+      flip.on('flip',e=>{
+        const p=e.data+1;
+        $('pageIndicator').textContent='Page '+p+' / '+pdfDoc.numPages;
+        setBookMeta(currentBook.id,{lastPage:p,lastRead:Date.now()});
+        updateBookmarkButton();
+        warmPageWindow(p);
+      });
+      const last=getBookMeta(id).lastPage||1;
+      if(last>1)flip.turnToPage(Math.min(last-1,pdfDoc.numPages-1));
+      $('pageIndicator').textContent='Page '+last+' / '+pdfDoc.numPages;
+      await warmPageWindow(last);
+      $('readerLoading').hidden=true;
+    }else{
+      $('readerLoading').textContent='Page-turn library could not load. Check your connection and refresh.';
+      throw Error('Page-turn library could not load. Check your connection and refresh.');
+    }
+    setBookMeta(id,{lastRead:Date.now(),lastPage:getBookMeta(id).lastPage||1});
+    updateBookmarkButton();searchIndex=[];
+  }catch(err){
+    $('readerModal').hidden=true;document.body.style.overflow='';
+    if(flip){flip.destroy();flip=null}
+    pdfDoc=null;pageCanvases=[];renderedPages.clear();pageRenderTasks.clear();
+    notify('Unable to open PDF: '+err.message);
+  }
+}
 function currentPage(){return flip?flip.getCurrentPageIndex()+1:1}
 function updateBookmarkButton(){if(!currentBook)return;const list=getBookMeta(currentBook.id).bookmarks||[];$('bookmarkBtn').textContent=list.includes(currentPage())?'★':'☆'}
 $('closeReader').onclick=()=>{if(flip){flip.destroy();flip=null}$('readerModal').hidden=true;document.body.style.overflow='';pdfDoc=null;currentBook=null;renderShelf()};

@@ -126,3 +126,6 @@
 .flipbook.reader-fallback .page{aspect-ratio:210/297;}
 .flipbook.reader-fallback .page canvas{object-fit:contain;}
 @media(max-width:700px){.flipbook.reader-fallback{width:auto;height:auto;max-width:92vw;max-height:68vh;}}
+
+.reader-loading.error{max-width:min(92vw,520px);padding:16px 18px;border:1px solid #d77969;border-radius:8px;background:#251b1b;color:#ffd7d0;text-align:center;line-height:1.6;z-index:2}
+.book-card{touch-action:manipulation}.book-card .book-info{cursor:pointer}

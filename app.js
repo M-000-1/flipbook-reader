@@ -208,6 +208,23 @@ function updateReaderControls(page){
   $('pageIndicator').textContent='Page '+p+' / '+total;
   $('prevPage').disabled=p<=1;$('nextPage').disabled=p>=total;
 }
+/* Reading goals and per-book time table */
+let readingTimerHandle=null,readingElapsed=0,readingGoal=7200,readingGoalPaused=false,readingGoalReached=false,lastLoggedMinute=-1;
+function readingDateKey(){return new Date().toLocaleDateString('en-CA')}
+function readingTitle(){return String(currentBook?.name||'This book').replace(/\\.pdf$/i,'')}
+function fmtReadTime(sec){sec=Math.max(0,Math.floor(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60;return h?(h+'h '+m+'m'):(m+'m '+s+'s')}
+function saveReadingTimer(){if(!currentBook)return;const bm=getBookMeta(currentBook.id),log=Array.isArray(bm.readingLog)?bm.readingLog.slice():[],day=readingDateKey();let row=log.find(x=>x.date===day);if(!row){row={date:day,seconds:0};log.push(row)}row.seconds=Math.max(Number(row.seconds)||0,readingElapsed);setBookMeta(currentBook.id,{readingSeconds:readingElapsed,readingGoalSeconds:readingGoal,readingGoalReached,readingLog:log.slice(-180)})}
+function updateReadingTimerUI(){if(!currentBook)return;const status=$('readingTimerStatus'),bar=$('readingTimerProgress'),pause=$('readingPauseBtn');if(status)status.textContent=fmtReadTime(readingElapsed)+' / '+fmtReadTime(readingGoal)+(readingGoalPaused?' · Paused':readingGoalReached?' · Goal complete':' · Reading');if(bar)bar.style.width=Math.min(100,readingElapsed/readingGoal*100)+'%';if(pause)pause.textContent=readingGoalPaused?'Resume timer':'Pause timer';}
+function renderReadingLog(){if(!currentBook)return;const out=$('readingLogTable');if(!out)return;const log=(getBookMeta(currentBook.id).readingLog||[]).slice().sort((a,b)=>b.date.localeCompare(a.date));if(!log.length){out.textContent='Your reading sessions will appear here.';return;}out.innerHTML='<div class="reading-log-row reading-log-head"><span>Date</span><span>Time read</span></div>'+log.map(x=>'<div class="reading-log-row"><span>'+esc(x.date)+'</span><b>'+esc(fmtReadTime(x.seconds))+'</b></div>').join('')}
+function showReadingGoalPopup(){ $('readingGoalBookName').textContent=readingTitle();$('readingGoalPopup').hidden=false;}
+function startReadingTimer(){if(readingTimerHandle)clearInterval(readingTimerHandle);readingTimerHandle=setInterval(()=>{if(!currentBook||$('readerModal').hidden||document.visibilityState!=='visible'||readingGoalPaused||readingGoalReached)return;readingElapsed++;if(readingElapsed%60===0)saveReadingTimer();if(readingElapsed>=readingGoal){readingElapsed=readingGoal;readingGoalReached=true;readingGoalPaused=true;saveReadingTimer();showReadingGoalPopup();}updateReadingTimerUI();},1000)}
+function loadReadingTimer(){const bm=getBookMeta(currentBook.id);readingElapsed=Math.max(0,Number(bm.readingSeconds)||0);readingGoal=Math.max(600,Number(bm.readingGoalSeconds)||7200);readingGoalReached=!!bm.readingGoalReached;readingGoalPaused=readingGoalReached;$('readingGoalSelect').value=String(readingGoal/60);updateReadingTimerUI();renderReadingLog();if(readingGoalReached)showReadingGoalPopup();}
+$('readingGoalBtn').onclick=()=>{ $('readingGoalPanel').hidden=!$('readingGoalPanel').hidden;if(!$('readingGoalPanel').hidden){$('bookmarkPanel').hidden=true;$('notesPanel').hidden=true;$('helperPanel').hidden=true;$('readerSearchPanel').hidden=true;renderReadingLog();updateReadingTimerUI();} };
+$('setReadingGoalBtn').onclick=()=>{if(!currentBook)return;readingGoal=Number($('readingGoalSelect').value)*60;readingElapsed=0;readingGoalReached=false;readingGoalPaused=false;$('readingGoalPopup').hidden=true;saveReadingTimer();updateReadingTimerUI();renderReadingLog();notify('Reading goal set for '+fmtReadTime(readingGoal));};
+$('readingPauseBtn').onclick=()=>{readingGoalPaused=!readingGoalPaused;saveReadingTimer();updateReadingTimerUI();};
+$('readingPopupContinue').onclick=()=>{readingElapsed=0;readingGoalReached=false;readingGoalPaused=false;$('readingGoalPopup').hidden=true;saveReadingTimer();updateReadingTimerUI();};
+$('readingPopupDone').onclick=()=>{$('readingGoalPopup').hidden=true;readingGoalPaused=true;saveReadingTimer();updateReadingTimerUI();};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')saveReadingTimer()});
 async function warmPageWindow(center){
   if(!pdfDoc)return;
   const targets=[center,center+1,center-1,center+2,center-2].filter(n=>n>=1&&n<=pdfDoc.numPages);
@@ -228,7 +245,7 @@ async function openBook(id){
     pdfDoc=await pdfjsLib.getDocument({data:currentBook.data.slice(0)}).promise;
     $('readerTitle').textContent=currentBook.name;
     $('readerMeta').textContent=pdfDoc.numPages+' pages · Stored on this device';
-    $('readerModal').hidden=false;$('readerLoading').hidden=false;
+    $('readerModal').hidden=false;$('readerLoading').hidden=false;loadReadingTimer();startReadingTimer();
     $('readerLoading').textContent='Preparing your book…';
     $('flipBook').innerHTML='';$('readerSearchPanel').hidden=true;
     document.body.style.overflow='hidden';
@@ -357,7 +374,7 @@ $('makeQuiz').onclick=async()=>{
 };
 function currentPage(){return flip?flip.getCurrentPageIndex()+1:1}
 function updateBookmarkButton(){if(!currentBook)return;const list=getBookMeta(currentBook.id).bookmarks||[];$('bookmarkBtn').textContent=list.includes(currentPage())?'★':'☆'}
-$('closeReader').onclick=()=>{if(flip){flip.destroy();flip=null}$('readerModal').hidden=true;document.body.style.overflow='';pdfDoc=null;currentBook=null;renderShelf()};
+$('closeReader').onclick=()=>{saveReadingTimer();if(readingTimerHandle){clearInterval(readingTimerHandle);readingTimerHandle=null}if(flip){flip.destroy();flip=null}$('readerModal').hidden=true;$('readingGoalPanel').hidden=true;$('readingGoalPopup').hidden=true;document.body.style.overflow='';pdfDoc=null;currentBook=null;renderShelf()};
 $('prevPage').onclick=()=>{if(flip&&currentPage()>1)flip.flipPrev()};$('nextPage').onclick=()=>{if(flip&&pdfDoc&&currentPage()<pdfDoc.numPages)flip.flipNext()};
 $('fullscreenBtn').onclick=()=>{const el=$('readerModal');if(!document.fullscreenElement)el.requestFullscreen?.();else document.exitFullscreen?.()};
 $('bookmarkBtn').onclick=()=>{if(!currentBook)return;const page=currentPage(),list=getBookMeta(currentBook.id).bookmarks||[],next=list.includes(page)?list.filter(x=>x!==page):[...list,page].sort((a,b)=>a-b);setBookMeta(currentBook.id,{bookmarks:next});updateBookmarkButton();renderShelf();notify(next.includes(page)?'Page bookmarked':'Bookmark removed')};

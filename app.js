@@ -5,6 +5,11 @@ const readMeta=()=>{try{return JSON.parse(localStorage.getItem(META_KEY)||'{}')}
 const saveMeta=v=>{try{localStorage.setItem(META_KEY,JSON.stringify(v));return true}catch(error){console.warn('Metadata could not be saved:',error);notify('Bookmarks or notes could not be saved. Device storage may be full.');return false}};
 const meta=readMeta();
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+async function loadPdfDocument(data){
+  const bytes=data instanceof ArrayBuffer?data.slice(0):data;
+  try{return await pdfjsLib.getDocument({data:bytes}).promise}
+  catch(workerError){console.warn('PDF worker load failed; retrying without worker:',workerError);return await pdfjsLib.getDocument({data:bytes instanceof ArrayBuffer?bytes.slice(0):bytes,disableWorker:true}).promise}
+}
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,2);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE,{keyPath:'id'});if(!req.result.objectStoreNames.contains(MEMORY_STORE))req.result.createObjectStore(MEMORY_STORE,{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
@@ -62,7 +67,7 @@ async function makeBookCover(data){
   if(!window.pdfjsLib)return null;
   let doc=null;
   try{
-    doc=await pdfjsLib.getDocument({data:data.slice(0)}).promise;
+    doc=await loadPdfDocument(data);
     const page=await doc.getPage(1),base=page.getViewport({scale:1});
     const viewport=page.getViewport({scale:Math.min(0.7,420/base.width)});
     const canvas=document.createElement('canvas');
@@ -176,7 +181,7 @@ $('pdfInput').onchange=async e=>{
       if(!file.size)throw new Error('This PDF file is empty.');
       if(!window.pdfjsLib)throw new Error('PDF library did not load. Connect to internet once and refresh.');
       const data=await file.arrayBuffer();
-      doc=await pdfjsLib.getDocument({data:data.slice(0)}).promise;
+      doc=await loadPdfDocument(data);
       if(!doc.numPages)throw new Error('No readable pages were found in this PDF.');
       let cover=null;try{const first=await doc.getPage(1),base=first.getViewport({scale:1}),viewport=first.getViewport({scale:Math.min(0.7,420/base.width)}),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(viewport.width));canvas.height=Math.max(1,Math.round(viewport.height));await first.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport}).promise;cover=canvas.toDataURL('image/jpeg',0.78);canvas.width=1;canvas.height=1;first.cleanup()}catch(coverError){console.warn('Cover generation failed:',coverError)}
       await putBook({id:String(Date.now())+'-'+Math.random().toString(36).slice(2,9),name:file.name,data,pages:doc.numPages,added:Date.now(),cover});
@@ -295,7 +300,7 @@ async function openBook(id){
   currentBook=await getBook(id);if(!currentBook)return;helperTextCache='';
   try{
     if(!window.pdfjsLib)throw Error('PDF reader library did not load. Connect to internet once and refresh.');
-    pdfDoc=await pdfjsLib.getDocument({data:currentBook.data.slice(0)}).promise;
+    pdfDoc=await loadPdfDocument(currentBook.data);
     $('readerTitle').textContent=currentBook.name;
     $('readerMeta').textContent=pdfDoc.numPages+' pages · Stored on this device';
     $('readerModal').hidden=false;$('readerLoading').hidden=false;loadReadingTimer();startReadingTimer();

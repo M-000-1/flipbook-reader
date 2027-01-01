@@ -117,3 +117,12 @@
 .feature-action{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;appearance:none;-webkit-appearance:none;background:var(--surface);}
 .feature-action:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .feature-action:active{transform:scale(.985)}
+
+
+/* A4 book proportions: each physical page uses the 210:297 ratio. */
+.flipbook:not(.reader-fallback) .page{aspect-ratio:210/297;background:#fffdf8;}
+.flipbook:not(.reader-fallback) .page canvas{object-fit:contain;background:#fffdf8;}
+.flipbook.reader-fallback{aspect-ratio:210/297;width:auto;height:auto;max-width:90vw;max-height:68vh;}
+.flipbook.reader-fallback .page{aspect-ratio:210/297;}
+.flipbook.reader-fallback .page canvas{object-fit:contain;}
+@media(max-width:700px){.flipbook.reader-fallback{width:auto;height:auto;max-width:92vw;max-height:68vh;}}

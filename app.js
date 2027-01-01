@@ -274,47 +274,78 @@ async function extractBookText(){
   const limit=Math.min(pdfDoc.numPages,100),parts=[];
   for(let n=1;n<=limit;n++){
     const page=await pdfDoc.getPage(n),content=await page.getTextContent();
-    const text=content.items.map(item=>item.str).join(' ').replace(/\s+/g,' ').trim();
-    if(text)parts.push('Page '+n+': '+text);
+    const text=content.items.map(item=>item.str).join(' ').replace(/\\s+/g,' ').trim();
+    if(text)parts.push({page:n,text});
     if(n%5===0){$('summaryOutput').textContent='Reading PDF text… page '+n+' of '+limit;await new Promise(resolve=>setTimeout(resolve,0))}
   }
-  helperTextCache=parts.join('\n');
-  if(!helperTextCache)throw new Error('No selectable text found. Scanned-image PDFs need OCR, which is not available in this offline helper.');
-  if(pdfDoc.numPages>limit)helperTextCache+='\n[Only the first '+limit+' pages were included.]';
+  helperTextCache=parts.map(x=>'Page '+x.page+': '+x.text).join('\\n');
+  if(!helperTextCache)throw new Error('No selectable text found. Scanned-image PDFs need OCR, which is not available in this offline assistant.');
+  if(pdfDoc.numPages>limit)helperTextCache+='\\n[Only the first '+limit+' pages were included.]';
   return helperTextCache;
 }
 function splitHelperSentences(text){
-  return text.replace(/Page \d+: /g,'').split(/(?<=[.!?।])\s+/).map(s=>s.trim()).filter(s=>s.length>35);
+  return text.split(/\\n/).flatMap(line=>{const m=line.match(/^Page (\\d+):\\s*(.*)$/);return m?(m[2].split(/(?<=[.!?।])\\s+/).filter(s=>s.length>25).map(s=>({page:Number(m[1]),text:s.trim()}))):[]});
 }
 function localSummary(text){
-  const sentences=splitHelperSentences(text),words=text.toLowerCase().match(/[\p{L}]{4,}/gu)||[],freq={};
+  const sentences=splitHelperSentences(text),words=text.toLowerCase().match(/[\\p{L}]{4,}/gu)||[],freq={};
   const stop=new Set(['this','that','with','from','were','which','their','there','have','been','about','would','could','should','into','your','also','than','then','when','where','what','does','will','they','them','these','those','page','chapter','और','यह','इसका','उसका','लेकिन','क्योंकि','तथा','हैं','था','थे','करने','लिए','एक','की','का','के','में','से','पर','को']);
   words.forEach(w=>{if(!stop.has(w))freq[w]=(freq[w]||0)+1});
-  const ranked=sentences.map((s,i)=>({s,i,score:(s.toLowerCase().match(/[\p{L}]{4,}/gu)||[]).reduce((n,w)=>n+(stop.has(w)?0:(freq[w]||0)),0)/Math.max(8,s.length/12)})).sort((a,b)=>b.score-a.score).slice(0,6).sort((a,b)=>a.i-b.i);
-  return ranked.map(x=>'• '+x.s).join('\n\n')||'Not enough readable text to summarize.';
+  const ranked=sentences.map((s,i)=>({s,i,score:(s.text.toLowerCase().match(/[\\p{L}]{4,}/gu)||[]).reduce((n,w)=>n+(stop.has(w)?0:(freq[w]||0)),0)/Math.max(8,s.text.length/12)})).sort((a,b)=>b.score-a.score).slice(0,6).sort((a,b)=>a.i-b.i);
+  return ranked.map(x=>'• [Page '+x.s.page+'] '+x.s.text).join('\\n\\n')||'Not enough readable text to summarize.';
+}
+function assistantPassages(query,limit=5){
+  const terms=(query.toLowerCase().match(/[\\p{L}]{2,}/gu)||[]).filter(w=>w.length>2);
+  const hits=splitHelperSentences(helperTextCache).map((s,i)=>({s,i,score:terms.reduce((n,w)=>n+(s.text.toLowerCase().includes(w)?1:0),0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.i-b.i).slice(0,limit);
+  return hits;
 }
 $('helperBtn').onclick=()=>{
   $('helperPanel').hidden=!$('helperPanel').hidden;
   if(!$('helperPanel').hidden){$('bookmarkPanel').hidden=true;$('notesPanel').hidden=true;$('readerSearchPanel').hidden=true}
 };
+document.querySelectorAll('[data-assistant-tab]').forEach(tab=>tab.addEventListener('click',()=>{
+  document.querySelectorAll('[data-assistant-tab]').forEach(x=>x.classList.toggle('active',x===tab));
+  document.querySelectorAll('[data-assistant-view]').forEach(view=>view.hidden=view.dataset.assistantView!==tab.dataset.assistantTab);
+}));
 $('makeSummary').onclick=async()=>{
   const btn=$('makeSummary');btn.disabled=true;
-  try{$('summaryOutput').textContent='Preparing local summary…';const text=await extractBookText();$('summaryOutput').textContent=localSummary(text)}
+  try{$('summaryOutput').textContent='Preparing on-device summary…';const text=await extractBookText();$('summaryOutput').textContent=localSummary(text)}
   catch(error){$('summaryOutput').textContent=error.message}
   finally{btn.disabled=false}
 };
 $('askHelper').onclick=async()=>{
-  const q=$('helperQuestion').value.trim().toLowerCase(),out=$('answerOutput'),btn=$('askHelper');
+  const q=$('helperQuestion').value.trim(),out=$('answerOutput'),btn=$('askHelper');
   if(!q){out.textContent='Enter a question or a few keywords.';return}
   btn.disabled=true;
   try{
-    const text=await extractBookText(),terms=q.match(/[\p{L}]{2,}/gu)||[];
-    const hits=splitHelperSentences(text).map((s,i)=>({s,i,score:terms.reduce((n,w)=>n+(s.toLowerCase().includes(w)?1:0),0)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5);
-    out.textContent=hits.length?hits.map(x=>'• '+x.s).join('\n\n'):'No matching passage found in the readable PDF text.';
+    await extractBookText();
+    const hits=assistantPassages(q,6);
+    out.textContent=hits.length?hits.map(x=>'• [Page '+x.s.page+'] '+x.s.text).join('\\n\\n'):'No matching passage found. Try different words used in the PDF.';
   }catch(error){out.textContent=error.message}
   finally{btn.disabled=false}
 };
 $('helperQuestion').addEventListener('keydown',e=>{if(e.key==='Enter')$('askHelper').click()});
+$('explainHelper').onclick=async()=>{
+  const q=$('explainQuestion').value.trim(),out=$('explainOutput'),btn=$('explainHelper');
+  if(!q){out.textContent='Enter a word or topic.';return}
+  btn.disabled=true;
+  try{
+    await extractBookText();
+    const hits=assistantPassages(q,4);
+    out.textContent=hits.length?'Here is the context found in your book. Read these passages to understand how the topic is used:\\n\\n'+hits.map(x=>'• [Page '+x.s.page+'] '+x.s.text).join('\\n\\n'):'This topic was not found in the selectable text. Try another word.';
+  }catch(error){out.textContent=error.message}
+  finally{btn.disabled=false}
+};
+$('explainQuestion').addEventListener('keydown',e=>{if(e.key==='Enter')$('explainHelper').click()});
+$('makeQuiz').onclick=async()=>{
+  const btn=$('makeQuiz'),out=$('quizOutput');btn.disabled=true;
+  try{
+    await extractBookText();
+    const candidates=splitHelperSentences(helperTextCache).filter(x=>(x.text.match(/[\\p{L}]{4,}/gu)||[]).length>=8).slice(0,8);
+    if(!candidates.length){out.textContent='Not enough readable text to create practice questions.';return}
+    out.textContent=candidates.slice(0,5).map((s,i)=>'Q'+(i+1)+'. Read the idea on page '+s.page+' and explain it in your own words.\\nClue: '+s.text.slice(0,180)+(s.text.length>180?'…':'')).join('\\n\\n');
+  }catch(error){out.textContent=error.message}
+  finally{btn.disabled=false}
+};
 function currentPage(){return flip?flip.getCurrentPageIndex()+1:1}
 function updateBookmarkButton(){if(!currentBook)return;const list=getBookMeta(currentBook.id).bookmarks||[];$('bookmarkBtn').textContent=list.includes(currentPage())?'★':'☆'}
 $('closeReader').onclick=()=>{if(flip){flip.destroy();flip=null}$('readerModal').hidden=true;document.body.style.overflow='';pdfDoc=null;currentBook=null;renderShelf()};

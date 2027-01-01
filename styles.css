@@ -34,3 +34,16 @@
 .helper-panel>button{min-height:34px;margin:4px 6px 4px 0}
 .helper-panel .helper-output{white-space:pre-wrap;width:100%;max-height:150px;overflow:auto;font-size:11px;line-height:1.6;color:#eee;background:#101116;border:1px solid #ffffff20;border-radius:5px;padding:10px;margin:6px 0}
 .helper-panel input{width:100%;min-width:0;flex:1;background:#101116;color:#fff;border:1px solid #ffffff30;border-radius:5px;padding:10px}
+
+/* Flipbook AI Assistant — local, transparent study tools */
+.assistant-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%}
+.assistant-local{font-size:9px;letter-spacing:1px;color:#9bc7a7;border:1px solid #9bc7a755;padding:5px 7px;border-radius:20px}
+.assistant-tabs{display:flex;gap:6px;width:100%;overflow-x:auto;padding:4px 0}
+.assistant-tabs button{white-space:nowrap;min-height:34px;background:#252832;color:#e9dfca;border:1px solid #ffffff22;border-radius:5px;padding:6px 11px;font-size:11px}
+.assistant-tabs button.active{background:#d8b778;color:#21180c;border-color:#d8b778}
+.assistant-view{width:100%;padding-top:7px}
+.assistant-view label{display:block;width:100%;font-size:11px;color:#d8b778;margin:5px 0}
+.assistant-view>input{width:100%;min-width:0;background:#101116;color:#fff;border:1px solid #ffffff30;border-radius:5px;padding:10px;margin:4px 0}
+.assistant-view>button{min-height:36px;margin:5px 0;background:#d8b778;color:#21180c;border:0;border-radius:5px;padding:7px 13px;font-size:11px;font-weight:700}
+.assistant-view .helper-output{max-height:190px;overflow:auto}
+@media(max-width:700px){.reader-top{gap:5px;padding:0 7px}.reader-top .icon-btn{width:34px;height:34px;min-width:34px;font-size:15px}.reader-heading b{font-size:11px}.reader-top #flipSoundBtn{font-size:9px;width:auto;padding:0 6px}}

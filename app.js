@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const DB_NAME='flipbook-reader',STORE='books',META_KEY='flipbook-reader-meta-v2';
 let db=null,currentBook=null,pdfDoc=null,flip=null,searchIndex=[],toastTimer=null;
 const readMeta=()=>{try{return JSON.parse(localStorage.getItem(META_KEY)||'{}')}catch{return {}}};
-const saveMeta=v=>localStorage.setItem(META_KEY,JSON.stringify(v));
+const saveMeta=v=>{try{localStorage.setItem(META_KEY,JSON.stringify(v));return true}catch(error){console.warn('Metadata could not be saved:',error);notify('Bookmarks or notes could not be saved. Device storage may be full.');return false}};
 const meta=readMeta();
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
@@ -10,8 +10,8 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE,{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 function getShelfBooks(){return new Promise((resolve,reject)=>{const out=[],r=db.transaction(STORE).objectStore(STORE).openCursor();r.onsuccess=()=>{const cur=r.result;if(cur){const b=cur.value;out.push({id:b.id,name:b.name,pages:b.pages,added:b.added});cur.continue()}else resolve(out)};r.onerror=()=>reject(r.error)})}
 function getBook(id){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
-function putBook(book){return new Promise((resolve,reject)=>{const r=db.transaction(STORE,'readwrite').objectStore(STORE).put(book);r.onsuccess=resolve;r.onerror=()=>reject(r.error)})}
-function deleteBook(id){return new Promise((resolve,reject)=>{const r=db.transaction(STORE,'readwrite').objectStore(STORE).delete(id);r.onsuccess=resolve;r.onerror=()=>reject(r.error)})}
+function putBook(book){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite'),r=tx.objectStore(STORE).put(book);r.onsuccess=()=>resolve();tx.onabort=()=>reject(tx.error||r.error||new Error('Storage transaction failed'));tx.onerror=()=>reject(tx.error||r.error||new Error('Storage transaction failed'))})}
+function deleteBook(id){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite'),r=tx.objectStore(STORE).delete(id);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||r.error||new Error('Delete failed'));tx.onerror=()=>reject(tx.error||r.error||new Error('Delete failed'))})}
 function exportBook(book){
   try{
     const blob=new Blob([book.data],{type:'application/pdf'});
@@ -47,13 +47,14 @@ if(installButton)installButton.onclick=async()=>{
 };
 function updateNetwork(){const online=navigator.onLine,el=$('networkState');el.className='network '+(online?'online':'offline');el.querySelector('span').textContent=online?'Online':'Offline'}
 addEventListener('online',updateNetwork);addEventListener('offline',updateNetwork);updateNetwork();
-function applyTheme(theme){document.documentElement.dataset.theme=theme;localStorage.setItem('flipbook-theme',theme);$('themeBtn').textContent=theme==='dark'?'☼':'☾';document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#101114':'#f5f3ee'}
-applyTheme(localStorage.getItem('flipbook-theme')||'dark');
+function applyTheme(theme){document.documentElement.dataset.theme=theme;try{localStorage.setItem('flipbook-theme',theme)}catch(error){console.warn('Theme preference could not be saved:',error)}$('themeBtn').textContent=theme==='dark'?'☼':'☾';document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#101114':'#f5f3ee'}
+let savedTheme='dark';try{savedTheme=localStorage.getItem('flipbook-theme')||'dark'}catch(error){console.warn('Theme preference unavailable:',error)}
+applyTheme(savedTheme);
 $('themeBtn').onclick=()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 if('serviceWorker'in navigator&&location.protocol!=='file:')addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 function getBookMeta(id){return meta.books?.[id]||{}}
 function setBookMeta(id,patch){meta.books=meta.books||{};meta.books[id]={...getBookMeta(id),...patch};saveMeta(meta)}
-async function renderShelf(){const books=await getShelfBooks(),query=$('librarySearch').value.trim().toLowerCase(),filter=$('categoryFilter').value;let shown=books.filter(b=>b.name.toLowerCase().includes(query));if(filter==='recent')shown=shown.filter(b=>getBookMeta(b.id).lastRead).sort((a,b)=>(getBookMeta(b.id).lastRead||0)-(getBookMeta(a.id).lastRead||0));if(filter==='favorites')shown=shown.filter(b=>getBookMeta(b.id).favorite);if(filter==='all')shown.sort((a,b)=>b.added-a.added);$('bookCount').textContent=books.length;$('pageCount').textContent=books.reduce((n,b)=>n+(b.pages||0),0);$('savedCount').textContent=Object.values(meta.books||{}).reduce((n,v)=>n+(v.bookmarks||[]).length,0);$('readCount').textContent=books.filter(b=>getBookMeta(b.id).lastRead).length;const shelf=$('bookshelf');shelf.innerHTML='';if(!$('historyPanel').hidden)renderHistory(books);if(!shown.length){shelf.innerHTML='<div class="empty-state"><span>✧</span><h3>'+(books.length?'No books found':'Your library is waiting')+'</h3><p>'+(books.length?'Try another search or filter.':'Add your first PDF and it will appear here.')+'</p>'+(books.length?'':'<label class="primary-btn" for="pdfInput">Choose a PDF</label>')+'</div>';return}shown.forEach(b=>{const bm=getBookMeta(b.id),card=document.createElement('article');card.className='book-card';card.innerHTML='<div class="book-cover"><small>FLIPBOOK READER</small><strong>'+esc(b.name.replace(/\.pdf$/i,''))+'</strong><small>✦ DIGITAL EDITION</small></div><div class="book-info"><b>'+esc(b.name)+'</b><small>'+b.pages+' pages'+(bm.lastRead?' · Continue at page '+(bm.lastPage||1):' · Not read yet')+'</small><div class="book-menu"><button class="tiny-btn open-book">Read</button><button class="tiny-btn export-book">Export PDF</button><button class="tiny-btn fav-book">'+(bm.favorite?'★ Saved':'☆ Favorite')+'</button><button class="tiny-btn remove-book">Delete</button></div></div>';card.querySelector('.book-cover').onclick=()=>openBook(b.id);card.querySelector('.open-book').onclick=()=>openBook(b.id);card.querySelector('.fav-book').onclick=()=>{setBookMeta(b.id,{favorite:!bm.favorite});renderShelf()};card.querySelector('.export-book').onclick=()=>exportBook(b);card.querySelector('.remove-book').onclick=async()=>{if(confirm('Delete this PDF from this device?')){await deleteBook(b.id);delete meta.books?.[b.id];saveMeta(meta);renderShelf();notify('Book removed from this device')}};shelf.appendChild(card)})}
+async function renderShelf(){const books=await getShelfBooks(),query=$('librarySearch').value.trim().toLowerCase(),filter=$('categoryFilter').value;let shown=books.filter(b=>b.name.toLowerCase().includes(query));if(filter==='recent')shown=shown.filter(b=>getBookMeta(b.id).lastRead).sort((a,b)=>(getBookMeta(b.id).lastRead||0)-(getBookMeta(a.id).lastRead||0));if(filter==='favorites')shown=shown.filter(b=>getBookMeta(b.id).favorite);if(filter==='all')shown.sort((a,b)=>b.added-a.added);$('bookCount').textContent=books.length;$('pageCount').textContent=books.reduce((n,b)=>n+(b.pages||0),0);$('savedCount').textContent=Object.values(meta.books||{}).reduce((n,v)=>n+(v.bookmarks||[]).length,0);$('readCount').textContent=books.filter(b=>getBookMeta(b.id).lastRead).length;const shelf=$('bookshelf');shelf.innerHTML='';if(!$('historyPanel').hidden)renderHistory(books);if(!shown.length){shelf.innerHTML='<div class="empty-state"><span>✧</span><h3>'+(books.length?'No books found':'Your library is waiting')+'</h3><p>'+(books.length?'Try another search or filter.':'Add your first PDF and it will appear here.')+'</p>'+(books.length?'':'<label class="primary-btn" for="pdfInput">Choose a PDF</label>')+'</div>';return}shown.forEach(b=>{const bm=getBookMeta(b.id),card=document.createElement('article');card.className='book-card';card.innerHTML='<div class="book-cover"><small>FLIPBOOK READER</small><strong>'+esc(b.name.replace(/\.pdf$/i,''))+'</strong><small>✦ DIGITAL EDITION</small></div><div class="book-info"><b>'+esc(b.name)+'</b><small>'+b.pages+' pages'+(bm.lastRead?' · Continue at page '+(bm.lastPage||1):' · Not read yet')+'</small><div class="book-menu"><button class="tiny-btn open-book">Read</button><button class="tiny-btn export-book">Export PDF</button><button class="tiny-btn fav-book">'+(bm.favorite?'★ Saved':'☆ Favorite')+'</button><button class="tiny-btn remove-book">Delete</button></div></div>';card.querySelector('.book-cover').onclick=()=>openBook(b.id);card.querySelector('.open-book').onclick=()=>openBook(b.id);card.querySelector('.fav-book').onclick=()=>{setBookMeta(b.id,{favorite:!bm.favorite});renderShelf()};card.querySelector('.export-book').onclick=()=>exportBook(b);card.querySelector('.remove-book').onclick=async()=>{if(confirm('Delete this PDF from this device?')){try{await deleteBook(b.id);delete meta.books?.[b.id];saveMeta(meta);await renderShelf();notify('Book removed from this device')}catch(error){notify('Could not delete book: '+error.message)}}};shelf.appendChild(card)})}
 async function renderHistory(knownBooks){
   const books=knownBooks||await getShelfBooks(),out=$('historyResults');
   out.innerHTML='';
@@ -75,7 +76,30 @@ $('historyBtn').onclick=async()=>{
 $('librarySearch').addEventListener('input',renderShelf);$('categoryFilter').onchange=renderShelf;
 $('gridView').onclick=()=>{ $('bookshelf').classList.remove('list-view');$('gridView').classList.add('active');$('listView').classList.remove('active')};
 $('listView').onclick=()=>{ $('bookshelf').classList.add('list-view');$('listView').classList.add('active');$('gridView').classList.remove('active')};
-$('pdfInput').onchange=async e=>{const files=[...e.target.files];for(const file of files){try{if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf'))throw Error('PDF only');const data=await file.arrayBuffer(),doc=await pdfjsLib.getDocument({data:data.slice(0)}).promise;await putBook({id:String(Date.now())+'-'+Math.random().toString(36).slice(2,7),name:file.name,data,pages:doc.numPages,added:Date.now()});notify('Added '+file.name)}catch(err){notify('Could not add '+file.name+': '+err.message)}}e.target.value='';await renderShelf()};
+$('pdfInput').onchange=async e=>{
+  const files=[...e.target.files];
+  for(const file of files){
+    let doc=null;
+    try{
+      if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf'))throw new Error('This file is not a PDF.');
+      if(!file.size)throw new Error('This PDF file is empty.');
+      if(!window.pdfjsLib)throw new Error('PDF library did not load. Connect to internet once and refresh.');
+      const data=await file.arrayBuffer();
+      doc=await pdfjsLib.getDocument({data:data.slice(0)}).promise;
+      if(!doc.numPages)throw new Error('No readable pages were found in this PDF.');
+      await putBook({id:String(Date.now())+'-'+Math.random().toString(36).slice(2,9),name:file.name,data,pages:doc.numPages,added:Date.now()});
+      notify('Added '+file.name);
+    }catch(err){
+      const name=err?.name||'';
+      const message=(name==='QuotaExceededError'||/quota|storage full/i.test(err?.message||''))?'Device storage is full. Free some space and try again.':(err?.message||'Unknown error');
+      notify('Could not add '+file.name+': '+message);
+    }finally{
+      if(doc)try{await doc.destroy()}catch{}
+    }
+  }
+  e.target.value='';
+  await renderShelf();
+};
 $('demoInfo').onclick=()=>$('features').scrollIntoView({behavior:'smooth'});
 function pageSize(){const stage=$('.reader-stage'),mobile=innerWidth<700;const maxW=Math.max(220,Math.min(mobile?stage.clientWidth*.78:440,440)),maxH=Math.max(260,stage.clientHeight-25);return {width:Math.min(maxW,maxH*.72),height:Math.min(maxH,maxW*1.38)}}
 let pageCanvases=[],renderedPages=new Set(),pageRenderTasks=new Map();

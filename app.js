@@ -112,6 +112,24 @@ $('closeReader').onclick=()=>{if(flip){flip.destroy();flip=null}$('readerModal')
 $('prevPage').onclick=()=>flip?.flipPrev();$('nextPage').onclick=()=>flip?.flipNext();
 $('fullscreenBtn').onclick=()=>{const el=$('readerModal');if(!document.fullscreenElement)el.requestFullscreen?.();else document.exitFullscreen?.()};
 $('bookmarkBtn').onclick=()=>{if(!currentBook)return;const page=currentPage(),list=getBookMeta(currentBook.id).bookmarks||[],next=list.includes(page)?list.filter(x=>x!==page):[...list,page].sort((a,b)=>a-b);setBookMeta(currentBook.id,{bookmarks:next});updateBookmarkButton();renderShelf();notify(next.includes(page)?'Page bookmarked':'Bookmark removed')};
+function renderBookmarkList(){
+  if(!currentBook)return;
+  const pages=getBookMeta(currentBook.id).bookmarks||[],out=$('bookmarkResults');
+  out.innerHTML='';
+  if(!pages.length){out.textContent='No saved bookmarks yet. Use ☆ on any page to save it.';return}
+  pages.forEach(page=>{
+    const btn=document.createElement('button');
+    btn.className='result-item';btn.type='button';
+    btn.textContent='Page '+page+'  →';
+    btn.onclick=()=>{flip?.turnToPage(page-1);$('bookmarkPanel').hidden=true};
+    out.appendChild(btn);
+  });
+}
+$('bookmarksListBtn').onclick=()=>{
+  if(!currentBook)return;
+  $('bookmarkPanel').hidden=!$('bookmarkPanel').hidden;
+  if(!$('bookmarkPanel').hidden){$('readerSearchPanel').hidden=true;renderBookmarkList()}
+};
 $('noteBtn').onclick=()=>{if(!currentBook)return;const p=currentPage(),notes=getBookMeta(currentBook.id).notes||{};$('notePageLabel').textContent='Page '+p;$('noteText').value=notes[p]||'';$('noteDialog').hidden=false};
 $('closeNote').onclick=()=>$('noteDialog').hidden=true;
 $('noteForm').onsubmit=e=>{e.preventDefault();const p=currentPage(),notes=getBookMeta(currentBook.id).notes||{};notes[p]=$('noteText').value.trim();setBookMeta(currentBook.id,{notes});$('noteDialog').hidden=true;notify('Note saved on this device')};

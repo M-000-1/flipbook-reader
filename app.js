@@ -8,7 +8,8 @@ if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudfl
 function notify(message){const t=$('toast');t.textContent=message;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE,{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
-function getShelfBooks(){return new Promise((resolve,reject)=>{const out=[],r=db.transaction(STORE).objectStore(STORE).openCursor();r.onsuccess=()=>{const cur=r.result;if(cur){const b=cur.value;out.push({id:b.id,name:b.name,pages:b.pages,added:b.added});cur.continue()}else resolve(out)};r.onerror=()=>reject(r.error)})}\nfunction getBook(id){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+function getShelfBooks(){return new Promise((resolve,reject)=>{const out=[],r=db.transaction(STORE).objectStore(STORE).openCursor();r.onsuccess=()=>{const cur=r.result;if(cur){const b=cur.value;out.push({id:b.id,name:b.name,pages:b.pages,added:b.added});cur.continue()}else resolve(out)};r.onerror=()=>reject(r.error)})}
+function getBook(id){return new Promise((resolve,reject)=>{const r=db.transaction(STORE).objectStore(STORE).get(id);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 function putBook(book){return new Promise((resolve,reject)=>{const r=db.transaction(STORE,'readwrite').objectStore(STORE).put(book);r.onsuccess=resolve;r.onerror=()=>reject(r.error)})}
 function deleteBook(id){return new Promise((resolve,reject)=>{const r=db.transaction(STORE,'readwrite').objectStore(STORE).delete(id);r.onsuccess=resolve;r.onerror=()=>reject(r.error)})}
 function exportBook(book){
@@ -70,7 +71,8 @@ $('historyBtn').onclick=async()=>{
   $('historyPanel').hidden=!$('historyPanel').hidden;
   if(!$('historyPanel').hidden){await renderHistory();$('historyBtn').textContent='Hide history'}else $('historyBtn').textContent='Reading history';
 };
-\n$('librarySearch').addEventListener('input',renderShelf);$('categoryFilter').onchange=renderShelf;
+
+$('librarySearch').addEventListener('input',renderShelf);$('categoryFilter').onchange=renderShelf;
 $('gridView').onclick=()=>{ $('bookshelf').classList.remove('list-view');$('gridView').classList.add('active');$('listView').classList.remove('active')};
 $('listView').onclick=()=>{ $('bookshelf').classList.add('list-view');$('listView').classList.add('active');$('gridView').classList.remove('active')};
 $('pdfInput').onchange=async e=>{const files=[...e.target.files];for(const file of files){try{if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf'))throw Error('PDF only');const data=await file.arrayBuffer(),doc=await pdfjsLib.getDocument({data:data.slice(0)}).promise;await putBook({id:String(Date.now())+'-'+Math.random().toString(36).slice(2,7),name:file.name,data,pages:doc.numPages,added:Date.now()});notify('Added '+file.name)}catch(err){notify('Could not add '+file.name+': '+err.message)}}e.target.value='';await renderShelf()};
@@ -147,7 +149,8 @@ async function openBook(id){
       $('readerLoading').textContent='Page-turn library could not load. Check your connection and refresh.';
       throw Error('Page-turn library could not load. Check your connection and refresh.');
     }
-    setBookMeta(id,{lastRead:Date.now(),lastPage:getBookMeta(id).lastPage||1});\n    if(!$('historyPanel').hidden)renderHistory();
+    setBookMeta(id,{lastRead:Date.now(),lastPage:getBookMeta(id).lastPage||1});
+    if(!$('historyPanel').hidden)renderHistory();
     updateBookmarkButton();searchIndex=[];
   }catch(err){
     $('readerModal').hidden=true;document.body.style.overflow='';

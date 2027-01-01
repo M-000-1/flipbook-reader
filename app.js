@@ -172,6 +172,34 @@ async function renderPageNumber(number){
   pageRenderTasks.set(number,task);
   return task;
 }
+let flipSoundEnabled=true,flipAudioContext=null;
+try{flipSoundEnabled=localStorage.getItem('flipbook-page-sound')!=='off'}catch{}
+function updateFlipSoundButton(){
+  const button=$('flipSoundBtn');
+  if(button){button.textContent=flipSoundEnabled?'🔊 Sound on':'🔇 Sound off';button.setAttribute('aria-pressed',String(flipSoundEnabled));button.title=flipSoundEnabled?'Turn page sound off':'Turn page sound on'}
+}
+function playPageFlipSound(){
+  if(!flipSoundEnabled)return;
+  try{
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContextClass)return;
+    flipAudioContext=flipAudioContext||new AudioContextClass();
+    if(flipAudioContext.state==='suspended')flipAudioContext.resume();
+    const ctx=flipAudioContext,now=ctx.currentTime,duration=.19,length=Math.floor(ctx.sampleRate*duration);
+    const buffer=ctx.createBuffer(1,length,ctx.sampleRate),data=buffer.getChannelData(0);
+    for(let i=0;i<length;i++){const fade=1-i/length;data[i]=(Math.random()*2-1)*fade}
+    const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+    source.buffer=buffer;filter.type='lowpass';filter.frequency.setValueAtTime(3600,now);filter.frequency.exponentialRampToValueAtTime(850,now+duration);
+    gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.10,now+.018);gain.gain.exponentialRampToValueAtTime(.0001,now+duration);
+    source.connect(filter);filter.connect(gain);gain.connect(ctx.destination);source.start(now);source.stop(now+duration);
+  }catch(error){console.warn('Page sound unavailable:',error)}
+}
+$('flipSoundBtn').onclick=()=>{
+  flipSoundEnabled=!flipSoundEnabled;
+  try{localStorage.setItem('flipbook-page-sound',flipSoundEnabled?'on':'off')}catch{}
+  updateFlipSoundButton();
+};
+updateFlipSoundButton();
 function updateReaderControls(page){
   const total=pdfDoc?.numPages||0,p=Math.max(1,Math.min(total,page||1));
   $('pageIndicator').textContent='Page '+p+' / '+total;
@@ -213,6 +241,7 @@ async function openBook(id){
       flip=new St.PageFlip($('flipBook'),{width:size.width,height:size.height,size:'fixed',minWidth:220,maxWidth:500,minHeight:280,maxHeight:750,showCover:true,usePortrait:true,flippingTime:600,drawShadow:true,autoSize:true,mobileScrollSupport:true});
       flip.loadFromHTML(document.querySelectorAll('#flipBook .page'));
       flip.on('flip',e=>{
+        playPageFlipSound();
         const p=e.data+1;
         updateReaderControls(p);
         setBookMeta(currentBook.id,{lastPage:p,lastRead:Date.now()});

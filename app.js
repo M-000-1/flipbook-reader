@@ -110,10 +110,14 @@ async function renderPageNumber(number){
     const page=await pdfDoc.getPage(number),canvas=pageCanvases[number-1];
     if(!canvas)return;
     const base=page.getViewport({scale:1}),size=pageSize();
-    const scale=Math.min((size.width-18)/base.width,(size.height-18)/base.height,1.35);
+    const cssScale=Math.min((size.width-18)/base.width,(size.height-18)/base.height,1.35);
+    const pixelRatio=Math.min(window.devicePixelRatio||1,1.5);
+    const pixelBudget=2200000;
+    const scale=Math.min(cssScale*pixelRatio,Math.sqrt(pixelBudget/(base.width*base.height)));
     const viewport=page.getViewport({scale});
     canvas.width=Math.max(1,Math.ceil(viewport.width));
     canvas.height=Math.max(1,Math.ceil(viewport.height));
+    canvas.style.width='100%';canvas.style.height='100%';
     const context=canvas.getContext('2d',{alpha:false});
     await page.render({canvasContext:context,viewport}).promise;
     renderedPages.add(number);
@@ -121,6 +125,11 @@ async function renderPageNumber(number){
   })().finally(()=>pageRenderTasks.delete(number));
   pageRenderTasks.set(number,task);
   return task;
+}
+function updateReaderControls(page){
+  const total=pdfDoc?.numPages||0,p=Math.max(1,Math.min(total,page||1));
+  $('pageIndicator').textContent='Page '+p+' / '+total;
+  $('prevPage').disabled=p<=1;$('nextPage').disabled=p>=total;
 }
 async function warmPageWindow(center){
   if(!pdfDoc)return;
@@ -159,14 +168,14 @@ async function openBook(id){
       flip.loadFromHTML(document.querySelectorAll('#flipBook .page'));
       flip.on('flip',e=>{
         const p=e.data+1;
-        $('pageIndicator').textContent='Page '+p+' / '+pdfDoc.numPages;
+        updateReaderControls(p);
         setBookMeta(currentBook.id,{lastPage:p,lastRead:Date.now()});
         updateBookmarkButton();
         warmPageWindow(p);
       });
       const last=getBookMeta(id).lastPage||1;
       if(last>1)flip.turnToPage(Math.min(last-1,pdfDoc.numPages-1));
-      $('pageIndicator').textContent='Page '+last+' / '+pdfDoc.numPages;
+      updateReaderControls(last);
       await warmPageWindow(last);
       $('readerLoading').hidden=true;
     }else{
@@ -186,7 +195,7 @@ async function openBook(id){
 function currentPage(){return flip?flip.getCurrentPageIndex()+1:1}
 function updateBookmarkButton(){if(!currentBook)return;const list=getBookMeta(currentBook.id).bookmarks||[];$('bookmarkBtn').textContent=list.includes(currentPage())?'★':'☆'}
 $('closeReader').onclick=()=>{if(flip){flip.destroy();flip=null}$('readerModal').hidden=true;document.body.style.overflow='';pdfDoc=null;currentBook=null;renderShelf()};
-$('prevPage').onclick=()=>flip?.flipPrev();$('nextPage').onclick=()=>flip?.flipNext();
+$('prevPage').onclick=()=>{if(flip&&currentPage()>1)flip.flipPrev()};$('nextPage').onclick=()=>{if(flip&&pdfDoc&&currentPage()<pdfDoc.numPages)flip.flipNext()};
 $('fullscreenBtn').onclick=()=>{const el=$('readerModal');if(!document.fullscreenElement)el.requestFullscreen?.();else document.exitFullscreen?.()};
 $('bookmarkBtn').onclick=()=>{if(!currentBook)return;const page=currentPage(),list=getBookMeta(currentBook.id).bookmarks||[],next=list.includes(page)?list.filter(x=>x!==page):[...list,page].sort((a,b)=>a-b);setBookMeta(currentBook.id,{bookmarks:next});updateBookmarkButton();renderShelf();notify(next.includes(page)?'Page bookmarked':'Bookmark removed')};
 function renderNotesList(){

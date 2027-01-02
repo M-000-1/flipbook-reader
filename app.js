@@ -208,7 +208,33 @@ $('pdfInput').onchange=async e=>{
   await renderShelf();
 };
 $('demoInfo').onclick=()=>$('features').scrollIntoView({behavior:'smooth'});
-function pageSize(pageRatio=210/297){const stage=document.querySelector('.reader-stage');const mobile=innerWidth<700;const stageWidth=stage?.clientWidth||Math.max(280,innerWidth-24);const stageHeight=stage?.clientHeight||Math.max(360,innerHeight-180);const availableW=Math.max(220,stageWidth-24),availableH=Math.max(280,stageHeight-24);const ratio=Number.isFinite(pageRatio)&&pageRatio>0?pageRatio:210/297;const maxPageW=mobile?Math.min(availableW*.94,460):Math.min(availableW/2-8,460);const width=Math.max(180,Math.min(maxPageW,availableH*ratio));const height=Math.max(240,Math.min(availableH,width/ratio));return {width:Math.round(height*ratio),height:Math.round(height)}}
+function waitForReaderLayout(){
+  return new Promise(resolve=>{
+    let frames=0;
+    const check=()=>{
+      const stage=document.querySelector('.reader-stage');
+      const rect=stage?.getBoundingClientRect();
+      if((rect?.width||0)>0&&(rect?.height||0)>0){resolve();return}
+      if(++frames>=4){resolve();return}
+      if(typeof requestAnimationFrame==='function')requestAnimationFrame(check);else setTimeout(check,40);
+    };
+    if(typeof requestAnimationFrame==='function')requestAnimationFrame(check);else setTimeout(check,40);
+  });
+}
+function pageSize(pageRatio=210/297){
+  const stage=document.querySelector('.reader-stage');
+  const rect=stage?.getBoundingClientRect?.();
+  const mobile=window.innerWidth<700;
+  const stageWidth=Math.max(280,Math.floor(rect?.width||stage?.clientWidth||window.innerWidth-24));
+  const stageHeight=Math.max(320,Math.floor(rect?.height||stage?.clientHeight||window.innerHeight-180));
+  const availableW=Math.max(220,stageWidth-24);
+  const availableH=Math.max(280,stageHeight-24);
+  const ratio=Number.isFinite(pageRatio)&&pageRatio>0?pageRatio:210/297;
+  const maxPageW=mobile?Math.min(availableW*.94,460):Math.min(availableW/2-8,460);
+  const height=Math.max(240,Math.min(availableH,maxPageW/ratio));
+  const width=Math.max(180,Math.round(height*ratio));
+  return {width,height:Math.round(height)};
+}
 let pageCanvases=[],renderedPages=new Set(),pageRenderTasks=new Map();
 let fallbackReader=false,fallbackPage=1;
 function setFallbackPage(page){
@@ -330,6 +356,7 @@ async function openBook(id){
   $('readerSearchPanel').hidden=true;
   document.body.style.overflow='hidden';
   try{
+    await waitForReaderLayout();
     currentBook=await getBook(id);
     if(!currentBook)throw new Error('This book is no longer saved on this device. Refresh your bookshelf.');
     $('readerTitle').textContent=currentBook.name;
